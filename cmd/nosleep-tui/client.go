@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -32,6 +33,22 @@ type actionResponse struct {
 	Ok     bool   `json:"ok"`
 	Action string `json:"action"`
 	User   string `json:"user,omitempty"`
+	Error  string `json:"error,omitempty"`
+}
+
+// ErrNeedsSetup reports that passwordless sudo is not configured. In --json
+// mode the script uses "sudo -n" and, when it fails, prints
+// {"ok":false,"error":"needs_setup"} and exits with code 3 instead of prompting.
+var ErrNeedsSetup = errors.New("setup required")
+
+// needsSetupResponse reports whether the script's JSON output signals that
+// passwordless sudo is not set up.
+func needsSetupResponse(out string) bool {
+	var resp actionResponse
+	if err := json.Unmarshal([]byte(out), &resp); err != nil {
+		return false
+	}
+	return resp.Error == "needs_setup"
 }
 
 // Client wraps the nosleep.sh script and provides Go-native methods.
@@ -76,6 +93,11 @@ func (c *Client) Status() (SleepState, error) {
 // On disables system sleep (runs "nosleep.sh on").
 func (c *Client) On() error {
 	out, err := c.run("on", "--json")
+	// The script prints the needs_setup JSON even though it exits non-zero,
+	// so check the output before treating the exit status as a failure.
+	if needsSetupResponse(out) {
+		return ErrNeedsSetup
+	}
 	if err != nil {
 		return fmt.Errorf("failed to disable sleep: %w", err)
 	}
@@ -92,6 +114,9 @@ func (c *Client) On() error {
 // Off re-enables system sleep (runs "nosleep.sh off").
 func (c *Client) Off() error {
 	out, err := c.run("off", "--json")
+	if needsSetupResponse(out) {
+		return ErrNeedsSetup
+	}
 	if err != nil {
 		return fmt.Errorf("failed to enable sleep: %w", err)
 	}
@@ -103,14 +128,6 @@ func (c *Client) Off() error {
 		return fmt.Errorf("off command reported failure: %s", resp.Action)
 	}
 	return nil
-}
-
-// NeedsSetup checks whether the sudoers rule for passwordless pmset is missing.
-// Returns true if setup is needed (file doesn't exist), false if already set up.
-func (c *Client) NeedsSetup() bool {
-	_, err := os.Stat("/etc/sudoers.d/nosleep")
-	// If stat returns an error, the file doesn't exist, so we need setup
-	return err != nil
 }
 
 // SetupCommand returns an *exec.Cmd for the setup command.

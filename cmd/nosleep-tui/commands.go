@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -23,10 +24,6 @@ func checkStatus(client *Client) tea.Cmd {
 // toggleSleep executes either 'on' or 'off' command via the client
 func toggleSleep(client *Client, action string) tea.Cmd {
 	return func() tea.Msg {
-		if client.NeedsSetup() {
-			return errorMsg{message: "Setup required — press S to enable passwordless mode"}
-		}
-
 		var err error
 
 		switch action {
@@ -36,6 +33,11 @@ func toggleSleep(client *Client, action string) tea.Cmd {
 			err = client.Off()
 		}
 
+		// The script uses "sudo -n" in JSON mode, so a missing sudoers rule is
+		// reported by the attempt itself rather than prompting for a password.
+		if errors.Is(err, ErrNeedsSetup) {
+			return errorMsg{message: "Setup required — press S to enable passwordless mode"}
+		}
 		if err != nil {
 			return errorMsg{message: fmt.Sprintf("Failed to %s sleep: %v", action, err)}
 		}

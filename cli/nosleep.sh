@@ -74,7 +74,14 @@ main() {
   case "$command" in
     on)
       if $json_output; then
-        sudo pmset -a disablesleep 1 && echo '{"ok":true,"action":"on"}'
+        # sudo -n never prompts on /dev/tty; a failure means passwordless sudo
+        # is not set up. Report it as JSON with a distinct exit code (3).
+        if sudo -n pmset -a disablesleep 1; then
+          echo '{"ok":true,"action":"on"}'
+        else
+          echo '{"ok":false,"error":"needs_setup"}'
+          exit 3
+        fi
       else
         echo "Disabling sleep..."
         sudo pmset -a disablesleep 1
@@ -82,7 +89,12 @@ main() {
       ;;
     off)
       if $json_output; then
-        sudo pmset -a disablesleep 0 && echo '{"ok":true,"action":"off"}'
+        if sudo -n pmset -a disablesleep 0; then
+          echo '{"ok":true,"action":"off"}'
+        else
+          echo '{"ok":false,"error":"needs_setup"}'
+          exit 3
+        fi
       else
         echo "Enabling sleep..."
         sudo pmset -a disablesleep 0

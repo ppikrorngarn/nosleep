@@ -45,6 +45,8 @@ All commands accept `--json` for machine-readable output:
 ./cli/nosleep.sh setup --json    # {"ok":true,"action":"setup","user":"yourname"}
 ```
 
+In `--json` mode, `on` and `off` run `sudo -n`, so they never prompt for a password. If passwordless sudo is not set up, they print `{"ok":false,"error":"needs_setup"}` and exit with code `3` — run `setup` first. The TUI and GUI read this same result to show their "setup required" state.
+
 ## Example Scenarios
 
 - Running a long local job or server while the Mac is closed and away from a charger.
@@ -69,7 +71,7 @@ This script uses `pmset` to change the system `disablesleep` setting directly. I
 ## Notes
 
 - macOS only
-- `on` and `off` use `sudo`, so they may prompt for an administrator password
+- `on` and `off` use `sudo`, so they may prompt for an administrator password; with `--json` they use `sudo -n` and report `needs_setup` instead of prompting
 - running the script with no arguments shows the usage message
 - `-a` applies the setting to all power profiles
 
@@ -165,7 +167,7 @@ make run
 | r       | Refresh status                |
 | q       | Quit                          |
 
-> **First time?** Press `s` to install the passwordless sudoers rule — otherwise `Space` will prompt for your password each time you toggle.
+> **First time?** Press `s` to install the passwordless sudoers rule — otherwise `Space` reports that setup is required instead of toggling.
 
 ### TUI Mac App
 

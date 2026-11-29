@@ -6,6 +6,7 @@ final class SleepClient {
         case timeout
         case executionFailed(exitCode: Int32, stderr: String)
         case invalidOutput
+        case needsSetup
 
         var errorDescription: String? {
             switch self {
@@ -13,6 +14,7 @@ final class SleepClient {
             case .timeout: return "Command timed out."
             case .executionFailed(let code, let err): return "Execution failed (\(code)): \(err)"
             case .invalidOutput: return "Failed to parse script output."
+            case .needsSetup: return "Passwordless sudo is not set up. Run setup first."
             }
         }
     }
@@ -74,6 +76,10 @@ final class SleepClient {
         }
     }
 
+    // The script reserves this exit code for "sudo -n failed in --json mode",
+    // i.e. passwordless sudo is not set up. See cli/nosleep.sh.
+    private static let needsSetupExitCode: Int32 = 3
+
     private func runScript(args: [String]) async throws -> Data {
         guard let scriptURL = Bundle.main.url(forResource: "nosleep", withExtension: "sh") else {
             throw ClientError.scriptNotFound
@@ -85,6 +91,9 @@ final class SleepClient {
             arguments: [scriptURL.path] + args,
             timeout: 5.0
         )
+        if result.exitCode == Self.needsSetupExitCode {
+            throw ClientError.needsSetup
+        }
         guard result.exitCode == 0 else {
             throw ClientError.executionFailed(exitCode: result.exitCode, stderr: result.stderr)
         }
@@ -200,6 +209,8 @@ final class SleepClient {
             }
         }
 
+        // A broad "NOPASSWD: ALL" grant covers both commands without naming them.
+        if passwordless.contains("ALL") { return true }
         return requiredCommands.allSatisfy(passwordless.contains)
     }
 }
