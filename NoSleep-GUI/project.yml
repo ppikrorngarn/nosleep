@@ -32,3 +32,24 @@ targets:
       path: NoSleep-GUI.entitlements
       properties:
         com.apple.security.app-sandbox: false
+  NoSleepGUITests:
+    type: bundle.unit-test
+    platform: macOS
+    deploymentTarget: "14.0"
+    sources:
+      - path: Tests
+      # Compile the parser into the test bundle directly: logic tests, no app host needed.
+      - path: Sources/SudoersListing.swift
+    settings:
+      base:
+        SWIFT_VERSION: "5.9"
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_IDENTITY: "-"
+schemes:
+  NoSleepGUI:
+    build:
+      targets:
+        NoSleepGUI: all
+    test:
+      targets:
+        - NoSleepGUITests

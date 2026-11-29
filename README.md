@@ -124,9 +124,17 @@ rm -f "$tmp"
 
 This creates a drop-in file under `/etc/sudoers.d/`, which is safer than editing `/etc/sudoers` directly. The `status` command does not use `sudo`, so it is unaffected.
 
+## Tests
+
+```bash
+make test
+```
+
+Runs the TUI's Go tests, the `nosleep.sh` script tests (with `pmset` and `sudo` stubbed on `PATH`, so nothing touches real power settings), and the GUI unit tests. The script tests fail closed: if `nosleep.sh` ever invokes `pmset` or `sudo` by absolute path (which would bypass the `PATH` stubs), the status/on/off tests are skipped with a `SKIP` line instead of running. The GUI tests need Xcode and XcodeGen, just like `make gui`.
+
 ## Automated Builds
 
-Releases are automatically built and published to GitHub Releases when a new tag is pushed. The workflow builds the CLI script, the TUI binary, the TUI Mac app, and the native GUI.
+Releases are automatically built and published to GitHub Releases when a new tag is pushed. The workflow runs `make test` first, then builds the CLI script, the TUI binary, the TUI Mac app, and the native GUI.
 
 To create a new release:
 1. Create and push a new tag: `git tag v1.2.3`

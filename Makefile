@@ -1,4 +1,4 @@
-.PHONY: build clean run tui-app gui run-gui release
+.PHONY: build clean run tui-app gui run-gui release test
 
 TUI_BIN = build/nosleep-tui
 TUI_APP_BUNDLE = NoSleep-TUI.app
@@ -19,6 +19,18 @@ build:
 	@mkdir -p build
 	@go build -o "$(TUI_BIN)" ./cmd/nosleep-tui
 	@echo "==> Build complete: $(TUI_BIN)"
+
+test:
+	@echo "==> Testing nosleep-tui..."
+	@go vet ./...
+	@go test ./...
+	@echo "==> Testing nosleep.sh (pmset/sudo stubbed on PATH)..."
+	@bash cli/tests/nosleep_test.sh
+	@echo "==> Testing NoSleep GUI..."
+	@command -v xcodegen >/dev/null 2>&1 || { echo "Error: xcodegen is required. Install with: brew install xcodegen"; exit 1; }
+	@cd $(GUI_DIR) && xcodegen generate
+	@xcodebuild test -scheme NoSleepGUI -project $(GUI_DIR)/NoSleepGUI.xcodeproj -derivedDataPath $(GUI_DERIVED) -destination 'platform=macOS'
+	@echo "==> All tests passed"
 
 clean:
 	@echo "==> Cleaning up..."
