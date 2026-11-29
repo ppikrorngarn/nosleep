@@ -2,12 +2,15 @@
 
 set -euo pipefail
 
+# Replaced with the release tag by the release workflow.
+NOSLEEP_VERSION="dev"
+
 usage() {
   local script_name
   script_name="$(basename "$0")"
 
   cat <<EOF
-Usage: ${script_name} [on|off|status|setup|unsetup|help]
+Usage: ${script_name} [on|off|status|setup|unsetup|version|help]
 
 Commands:
   on      Disable system sleep on macOS
@@ -15,6 +18,7 @@ Commands:
   status  Show whether sleep is currently disabled
   setup   Install a sudoers rule so on/off stop asking for a password
   unsetup Remove your sudoers rule installed by setup
+  version Show the script version
   help    Show this message
 
 Options:
@@ -307,6 +311,13 @@ main() {
         echo "Removing password-less nosleep setup for user '${USER:-}'..."
         unsetup_sudoers
         echo "Done. '${script_name} on' and '${script_name} off' will ask for a password again."
+      fi
+      ;;
+    version)
+      if $json_output; then
+        echo "{\"ok\":true,\"version\":\"${NOSLEEP_VERSION}\"}"
+      else
+        echo "nosleep ${NOSLEEP_VERSION}"
       fi
       ;;
     help|-h|--help)

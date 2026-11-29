@@ -22,3 +22,28 @@ func TestQuitReminder_SilentWhenNotAwake(t *testing.T) {
 		}
 	}
 }
+
+// TestVersionRequested checks that only a leading version argument asks for
+// the version; anything else must start the TUI as before.
+func TestVersionRequested(t *testing.T) {
+	cases := []struct {
+		name string
+		args []string
+		want bool
+	}{
+		{"no args", nil, false},
+		{"empty args", []string{}, false},
+		{"double dash", []string{"--version"}, true},
+		{"subcommand", []string{"version"}, true},
+		{"with extra args", []string{"--version", "extra"}, true},
+		{"not first", []string{"other", "--version"}, false},
+		{"unrelated flag", []string{"--json"}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := versionRequested(tc.args); got != tc.want {
+				t.Errorf("versionRequested(%v) = %v, want %v", tc.args, got, tc.want)
+			}
+		})
+	}
+}

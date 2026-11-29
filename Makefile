@@ -11,13 +11,18 @@ GUI_DERIVED = $(GUI_DIR)/DerivedData
 GUI_APP = $(GUI_DERIVED)/Build/Products/Release/NoSleep.app
 GUI_BUNDLE = build/NoSleep-GUI.app
 
+# Single source of truth for the version: the latest git tag (e.g. v1.1.1).
+VERSION ?= $(shell git describe --tags --always)
+# Plists and Xcode want the bare number without the tag's "v" prefix.
+VERSION_NUM = $(patsubst v%,%,$(VERSION))
+
 # Default target
 all: build
 
 build:
 	@echo "==> Building nosleep-tui..."
 	@mkdir -p build
-	@go build -o "$(TUI_BIN)" ./cmd/nosleep-tui
+	@go build -ldflags "-X main.version=$(VERSION)" -o "$(TUI_BIN)" ./cmd/nosleep-tui
 	@echo "==> Build complete: $(TUI_BIN)"
 
 test:
@@ -49,6 +54,7 @@ tui-app: build
 	@mkdir -p $(TUI_APP_DIR)/Contents/MacOS
 	@mkdir -p $(TUI_APP_DIR)/Contents/Resources
 	@cp $(TUI_DIR)/Info.plist $(TUI_APP_DIR)/Contents/Info.plist
+	@plutil -replace CFBundleShortVersionString -string "$(VERSION_NUM)" $(TUI_APP_DIR)/Contents/Info.plist
 	@printf 'APPL????' > $(TUI_APP_DIR)/Contents/PkgInfo
 	@cp $(TUI_DIR)/launcher.sh $(TUI_APP_DIR)/Contents/MacOS/$(TUI_APP_EXEC)
 	@chmod +x $(TUI_APP_DIR)/Contents/MacOS/$(TUI_APP_EXEC)
@@ -64,7 +70,7 @@ gui:
 	@command -v xcodegen >/dev/null 2>&1 || { echo "Error: xcodegen is required. Install with: brew install xcodegen"; exit 1; }
 	@cd $(GUI_DIR) && xcodegen generate
 	@echo "==> Building NoSleep GUI..."
-	@xcodebuild -scheme NoSleepGUI -configuration Release -project $(GUI_DIR)/NoSleepGUI.xcodeproj -derivedDataPath $(GUI_DERIVED) -destination 'platform=macOS'
+	@xcodebuild -scheme NoSleepGUI -configuration Release -project $(GUI_DIR)/NoSleepGUI.xcodeproj -derivedDataPath $(GUI_DERIVED) -destination 'platform=macOS' MARKETING_VERSION=$(VERSION_NUM)
 	@rm -rf $(GUI_BUNDLE)
 	@mkdir -p build
 	@ditto "$(GUI_APP)" "$(GUI_BUNDLE)"

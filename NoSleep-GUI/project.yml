@@ -20,7 +20,8 @@ targets:
         PRODUCT_NAME: NoSleep
         GENERATE_INFOPLIST_FILE: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: ""
-        MARKETING_VERSION: 1.0.0
+        # Fallback for direct Xcode builds; `make gui` passes the git version.
+        MARKETING_VERSION: 0.0.0
         CURRENT_PROJECT_VERSION: 1
         SWIFT_VERSION: "5.9"
         CODE_SIGN_IDENTITY: "-"
@@ -28,6 +29,8 @@ targets:
       path: Info.plist
       properties:
         CFBundleIconFile: AppIcon
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
     entitlements:
       path: NoSleep-GUI.entitlements
       properties:

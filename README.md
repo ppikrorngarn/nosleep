@@ -26,6 +26,7 @@ chmod +x cli/nosleep.sh
 ./cli/nosleep.sh status
 ./cli/nosleep.sh setup
 ./cli/nosleep.sh unsetup
+./cli/nosleep.sh version
 ./cli/nosleep.sh help
 ```
 
@@ -36,6 +37,7 @@ chmod +x cli/nosleep.sh
 - `status` reads the current `disablesleep` value from `pmset`
 - `setup` installs a sudoers rule so `on`/`off` stop asking for a password
 - `unsetup` removes your sudoers rule (rules other accounts added are kept)
+- `version` prints the script version
 - `help` shows the usage message
 
 All commands accept `--json` for machine-readable output:
@@ -46,6 +48,7 @@ All commands accept `--json` for machine-readable output:
 ./cli/nosleep.sh off --json      # {"ok":true,"action":"off"}
 ./cli/nosleep.sh setup --json    # {"ok":true,"action":"setup","user":"yourname"}
 ./cli/nosleep.sh unsetup --json  # {"ok":true,"action":"unsetup"}
+./cli/nosleep.sh version --json  # {"ok":true,"version":"v1.1.1"}
 ```
 
 In `--json` mode a failure always prints exactly one JSON object with an error message and exits non-zero, e.g. `{"ok":false,"error":"pmset: ..."}`.
@@ -139,6 +142,8 @@ Runs the TUI's Go tests, the `nosleep.sh` script tests (with `pmset` and `sudo` 
 
 Releases are automatically built and published to GitHub Releases when a new tag is pushed. The workflow runs `make test` first, then builds the CLI script, the TUI binary, the TUI Mac app, and the native GUI.
 
+Builds take the version from the latest git tag (`git describe --tags`): the TUI's `--version` flag and both app bundles report it. The release workflow also stamps it into `nosleep.sh`, so the script's `version` command reports it in released assets and `dev` in a source checkout.
+
 To create a new release:
 1. Create and push a new tag: `git tag v1.2.3`
 2. Push the tag: `git push origin v1.2.3`
@@ -162,7 +167,7 @@ make build
 
 This compiles a single, self-contained `nosleep-tui` binary at `build/nosleep-tui`. The `cli/nosleep.sh` script is embedded directly from source, so `go build ./cmd/nosleep-tui` from the repo root works too — no generate step needed.
 
-**Prerequisites:** Go 1.16+ (required for `go:embed`). Install via [go.dev/dl](https://go.dev/dl/) or `brew install go`.
+**Prerequisites:** Go 1.24+ (required by `go.mod`). Install via [go.dev/dl](https://go.dev/dl/) or `brew install go`.
 
 ### Run
 
@@ -175,6 +180,8 @@ make run
 ```
 
 The sleep setting persists after the TUI exits. If you quit while sleep is still disabled, the TUI prints a reminder: `Sleep is still disabled. Run nosleep off when done.`
+
+`./build/nosleep-tui --version` prints the version without starting the TUI.
 
 ### Demo
 
