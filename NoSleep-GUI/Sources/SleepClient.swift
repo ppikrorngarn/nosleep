@@ -177,8 +177,8 @@ final class SleepClient {
         "/usr/bin/pmset -a disablesleep 1",
     ]
 
-    // Detection for whoever is running the GUI. `setup` overwrites the single sudoers file, so a
-    // rule left by another account tells us nothing about this one.
+    // Detection for whoever is running the GUI. `setup` only writes a rule for the current user,
+    // so a rule left by another account tells us nothing about this one.
     func needsSetup() async -> Bool {
         // An exit code alone proves nothing: an admin's "(ALL) ALL" rule permits the pmset commands
         // but still asks for a password, so the listing itself is parsed for the NOPASSWD tag.
