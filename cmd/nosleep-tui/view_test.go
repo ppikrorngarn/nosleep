@@ -17,7 +17,6 @@ func testModel(state SleepState, width, height int) model {
 		showHelp:     false,
 		errorMessage: "",
 		spinner:      spinner.New(spinner.WithSpinner(spinner.Line)),
-		helpContent:  helpText,
 		width:        width,
 		height:       height,
 	}
@@ -85,6 +84,21 @@ func TestView_WarningAbsentWhenSleeping(t *testing.T) {
 	// First line should be the blank placeholder (a single space), not empty.
 	if strings.TrimSpace(lines[0]) != "" {
 		t.Errorf("expected blank placeholder as first controls line, got %q", lines[0])
+	}
+}
+
+// TestView_WorkingShowsSpinner checks the spinner card is rendered during
+// the working phase instead of the sleep state card.
+func TestView_WorkingShowsSpinner(t *testing.T) {
+	m := testModel(StateNormal, 0, 0)
+	m.phase = PhaseWorking
+	out := m.View()
+
+	if !strings.Contains(out, "Working...") {
+		t.Error("expected working card while phase is PhaseWorking")
+	}
+	if strings.Contains(out, "SLEEPING") {
+		t.Error("did not expect sleep state card while phase is PhaseWorking")
 	}
 }
 

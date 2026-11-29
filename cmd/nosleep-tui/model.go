@@ -14,7 +14,6 @@ type Phase string
 const (
 	PhaseIdle    Phase = "idle"
 	PhaseWorking Phase = "working"
-	PhaseHelp    Phase = "help"
 )
 
 const helpText = `NoSleep prevents your Mac from sleeping by toggling the system
@@ -42,7 +41,6 @@ type model struct {
 	showHelp     bool
 	errorMessage string
 	spinner      spinner.Model
-	helpContent  string
 	width        int
 	height       int
 }
@@ -65,7 +63,6 @@ func initialModel(client *Client) model {
 		showHelp:     false,
 		errorMessage: "",
 		spinner:      spinner.New(spinner.WithSpinner(spinner.Line)),
-		helpContent:  helpText,
 		width:        0,
 		height:       0,
 	}
@@ -73,10 +70,7 @@ func initialModel(client *Client) model {
 
 // Model methods
 func (m model) Init() tea.Cmd {
-	return tea.Batch(
-		checkStatus(m.client),
-		m.spinner.Tick,
-	)
+	return checkStatus(m.client)
 }
 
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -98,15 +92,18 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				// Toggle sleep state based on current state
 				switch m.sleepState {
 				case StateNormal:
-					return m, toggleSleep(m.client, "on")
+					m.phase = PhaseWorking
+					return m, tea.Batch(toggleSleep(m.client, "on"), m.spinner.Tick)
 				case StateAwake:
-					return m, toggleSleep(m.client, "off")
+					m.phase = PhaseWorking
+					return m, tea.Batch(toggleSleep(m.client, "off"), m.spinner.Tick)
 				default:
 					// For unknown state or other cases, we can't toggle
 					return m, nil
 				}
 			case "s":
-				return m, runSetup(m.client)
+				m.phase = PhaseWorking
+				return m, tea.Batch(runSetup(m.client), m.spinner.Tick)
 			case "h":
 				// h opens help (only if not already open)
 				if !m.showHelp {
@@ -114,7 +111,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 				return m, nil
 			case "r":
-				return m, checkStatus(m.client)
+				m.phase = PhaseWorking
+				return m, tea.Batch(checkStatus(m.client), m.spinner.Tick)
 			case "q", "ctrl+c":
 				return m, tea.Quit
 			}
@@ -154,6 +152,10 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case spinner.TickMsg:
+		// Only keep ticking while working; idle screens don't need redraws.
+		if m.phase != PhaseWorking {
+			return m, nil
+		}
 		var cmd tea.Cmd
 		m.spinner, cmd = m.spinner.Update(msg)
 		return m, cmd
