@@ -30,8 +30,37 @@ EOF
 
 require_macos() {
   if [[ "$(uname -s)" != "Darwin" ]]; then
+    if use_json "$@"; then
+      json_error "nosleep.sh only supports macOS."
+    fi
     echo "Error: nosleep.sh only supports macOS." >&2
     exit 1
+  fi
+}
+
+# Print one JSON failure object and exit non-zero, so --json callers always
+# get a parseable error message instead of an empty stdout.
+json_error() {
+  local msg
+  msg="$(printf '%s' "$1" \
+    | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e $'s/\t/\\\\t/g' -e $'s/\r/\\\\r/g' \
+    | awk 'NR > 1 { printf "\\n" } { printf "%s", $0 }')"
+  printf '{"ok":false,"error":"%s"}\n' "$msg"
+  exit 1
+}
+
+# Apply disablesleep in --json mode. sudo -n never prompts on the terminal; a
+# refusal means passwordless sudo is not set up, reported as needs_setup with
+# exit code 3. Any other failure is reported with its own message.
+json_set_disablesleep() {
+  local err
+  if err="$(LC_ALL=C sudo -n pmset -a disablesleep "$1" 2>&1)"; then
+    echo "{\"ok\":true,\"action\":\"$2\"}"
+  elif [[ "$err" == *"a password is required"* ]]; then
+    echo '{"ok":false,"error":"needs_setup"}'
+    exit 3
+  else
+    json_error "${err:-pmset -a disablesleep $1 failed}"
   fi
 }
 
@@ -51,7 +80,7 @@ use_json() {
 }
 
 main() {
-  require_macos
+  require_macos "$@"
 
   local script_name
   script_name="$(basename "$0")"
@@ -74,14 +103,7 @@ main() {
   case "$command" in
     on)
       if $json_output; then
-        # sudo -n never prompts on /dev/tty; a failure means passwordless sudo
-        # is not set up. Report it as JSON with a distinct exit code (3).
-        if sudo -n pmset -a disablesleep 1; then
-          echo '{"ok":true,"action":"on"}'
-        else
-          echo '{"ok":false,"error":"needs_setup"}'
-          exit 3
-        fi
+        json_set_disablesleep 1 on
       else
         echo "Disabling sleep..."
         sudo pmset -a disablesleep 1
@@ -89,12 +111,7 @@ main() {
       ;;
     off)
       if $json_output; then
-        if sudo -n pmset -a disablesleep 0; then
-          echo '{"ok":true,"action":"off"}'
-        else
-          echo '{"ok":false,"error":"needs_setup"}'
-          exit 3
-        fi
+        json_set_disablesleep 0 off
       else
         echo "Enabling sleep..."
         sudo pmset -a disablesleep 0
@@ -102,15 +119,17 @@ main() {
       ;;
     status)
       local disabled
-      disabled="$(sleep_disabled_value)"
-
       if $json_output; then
+        if ! disabled="$(sleep_disabled_value 2>&1)"; then
+          json_error "${disabled:-failed to read SleepDisabled from pmset}"
+        fi
         if [[ "${disabled:-0}" == "1" ]]; then
-          echo '{"state":"awake","disablesleep":1}'
+          echo '{"ok":true,"state":"awake","disablesleep":1}'
         else
-          echo '{"state":"normal","disablesleep":0}'
+          echo '{"ok":true,"state":"normal","disablesleep":0}'
         fi
       else
+        disabled="$(sleep_disabled_value)"
         if [[ "${disabled:-0}" == "1" ]]; then
           echo "Sleep is DISABLED (nosleep is ON)."
         else
@@ -120,7 +139,12 @@ main() {
       ;;
     setup)
       if $json_output; then
-        echo "${USER} ALL=(ALL) NOPASSWD: /usr/bin/pmset -a disablesleep 0, /usr/bin/pmset -a disablesleep 1" | sudo tee /etc/sudoers.d/nosleep > /dev/null && echo "{\"ok\":true,\"action\":\"setup\",\"user\":\"${USER}\"}"
+        local err
+        if err="$(echo "${USER} ALL=(ALL) NOPASSWD: /usr/bin/pmset -a disablesleep 0, /usr/bin/pmset -a disablesleep 1" | sudo tee /etc/sudoers.d/nosleep 2>&1 >/dev/null)"; then
+          echo "{\"ok\":true,\"action\":\"setup\",\"user\":\"${USER}\"}"
+        else
+          json_error "${err:-failed to write /etc/sudoers.d/nosleep}"
+        fi
       else
         echo "Setting up password-less nosleep for user '${USER}'..."
         echo "${USER} ALL=(ALL) NOPASSWD: /usr/bin/pmset -a disablesleep 0, /usr/bin/pmset -a disablesleep 1" | sudo tee /etc/sudoers.d/nosleep > /dev/null
@@ -131,6 +155,9 @@ main() {
       usage
       ;;
     *)
+      if $json_output; then
+        json_error "invalid argument '${command}'"
+      fi
       echo "Error: invalid argument '${command}'." >&2
       usage >&2
       exit 1
