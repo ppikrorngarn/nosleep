@@ -1,4 +1,4 @@
-module nosleep-tui
+module nosleep
 
 go 1.24.0
 

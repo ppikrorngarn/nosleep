@@ -1,9 +1,6 @@
 # Compiled binaries
 *.exe
 
-# Generated files
-/cmd/nosleep-tui/nosleep.sh
-
 # IDE
 .vscode/
 .idea/

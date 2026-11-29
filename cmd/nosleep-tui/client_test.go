@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -81,5 +82,52 @@ echo '{"state":"normal","disablesleep":0}'
 	}
 	if state != StateNormal {
 		t.Errorf("expected StateNormal, got %q", state)
+	}
+}
+
+// TestNewClient_ExtractsEmbeddedScript checks that NewClient writes the
+// embedded script to an executable temp file byte-identical to the source
+// cli/nosleep.sh, so the binary can never carry a stale copy.
+// The script is only written and read here, never executed.
+func TestNewClient_ExtractsEmbeddedScript(t *testing.T) {
+	c, err := NewClient()
+	if err != nil {
+		t.Fatalf("NewClient failed: %v", err)
+	}
+	defer c.Cleanup()
+
+	got, err := os.ReadFile(c.scriptPath)
+	if err != nil {
+		t.Fatalf("failed to read extracted script: %v", err)
+	}
+	want, err := os.ReadFile("../../cli/nosleep.sh")
+	if err != nil {
+		t.Fatalf("failed to read cli/nosleep.sh: %v", err)
+	}
+	if !bytes.Equal(got, want) {
+		t.Error("extracted script differs from cli/nosleep.sh")
+	}
+
+	info, err := os.Stat(c.scriptPath)
+	if err != nil {
+		t.Fatalf("failed to stat extracted script: %v", err)
+	}
+	if info.Mode().Perm()&0111 == 0 {
+		t.Errorf("extracted script is not executable: %v", info.Mode().Perm())
+	}
+}
+
+// TestCleanup_RemovesScript checks that Cleanup deletes the temp script file.
+func TestCleanup_RemovesScript(t *testing.T) {
+	c, err := NewClient()
+	if err != nil {
+		t.Fatalf("NewClient failed: %v", err)
+	}
+	path := c.scriptPath
+
+	c.Cleanup()
+
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Errorf("expected temp script to be removed, stat err = %v", err)
 	}
 }

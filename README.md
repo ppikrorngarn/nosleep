@@ -136,7 +136,7 @@ The easiest way to build the TUI is using `make`:
 make build
 ```
 
-This will automatically generate the required embedded files and compile a single, self-contained `nosleep-tui` binary at `build/nosleep-tui`.
+This compiles a single, self-contained `nosleep-tui` binary at `build/nosleep-tui`. The `cli/nosleep.sh` script is embedded directly from source, so `go build ./cmd/nosleep-tui` from the repo root works too — no generate step needed.
 
 **Prerequisites:** Go 1.16+ (required for `go:embed`). Install via [go.dev/dl](https://go.dev/dl/) or `brew install go`.
 
