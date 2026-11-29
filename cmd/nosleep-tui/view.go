@@ -87,7 +87,7 @@ func createStatusCard(m model) string {
 			bgColor = lipgloss.Color("#d78700")
 			textColor = lipgloss.Color("#ffffff")
 		case StateNormal:
-			title = "SLEEPING"
+			title = "SLEEP ALLOWED"
 			description = "Your Mac can sleep normally"
 			icon = "😴"
 			bgColor = lipgloss.Color("#585858")
@@ -95,6 +95,11 @@ func createStatusCard(m model) string {
 		default:
 			title = "UNKNOWN"
 			description = "Checking status..."
+			// A failed check leaves the state unknown until the next refresh;
+			// don't claim we're still checking.
+			if m.statusFailed {
+				description = "Status unavailable, press r"
+			}
 			icon = "❓"
 			bgColor = lipgloss.Color("#585858")
 			textColor = lipgloss.Color("#ffffff")
@@ -117,7 +122,7 @@ func createControls(m model) string {
 
 	// Base controls
 	baseControls := []string{
-		"Space Toggle sleep on/off",
+		"Space Toggle keep-awake",
 		"s     Setup passwordless mode",
 		"h     Open help",
 		"esc   Close help / Quit",

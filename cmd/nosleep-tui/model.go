@@ -20,7 +20,7 @@ const helpText = `NoSleep prevents your Mac from sleeping by toggling the system
 disablesleep setting via pmset. This works with lid closed and on battery.
 
 Key Bindings
-  Space   Toggle sleep on/off
+  Space   Toggle keep-awake
   s       Setup passwordless mode (sudoers rule)
   h       Open help
   esc     Close help / Quit
@@ -40,6 +40,7 @@ type model struct {
 	phase        Phase
 	showHelp     bool
 	errorMessage string
+	statusFailed bool
 	spinner      spinner.Model
 	width        int
 	height       int
@@ -128,6 +129,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.sleepState = msg.state
 		m.phase = PhaseIdle
 		m.errorMessage = ""
+		m.statusFailed = false
 		return m, nil
 
 	case workDoneMsg:
@@ -172,6 +174,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // Helper method for error handling
 func (m model) handleError(message string) (tea.Model, tea.Cmd) {
 	m.errorMessage = message
+	m.statusFailed = true
 	return m, tea.Tick(5*time.Second, func(_ time.Time) tea.Msg {
 		return clearErrorMsg{}
 	})

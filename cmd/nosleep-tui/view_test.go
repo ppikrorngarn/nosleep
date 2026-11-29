@@ -97,7 +97,7 @@ func TestView_WorkingShowsSpinner(t *testing.T) {
 	if !strings.Contains(out, "Working...") {
 		t.Error("expected working card while phase is PhaseWorking")
 	}
-	if strings.Contains(out, "SLEEPING") {
+	if strings.Contains(out, "SLEEP ALLOWED") {
 		t.Error("did not expect sleep state card while phase is PhaseWorking")
 	}
 }
@@ -115,5 +115,78 @@ func TestView_ControlsAlwaysPresent(t *testing.T) {
 				t.Errorf("state=%s: expected key %q in controls, not found", state, key)
 			}
 		}
+	}
+}
+
+// TestView_NormalStateSaysSleepAllowed checks the normal state is titled
+// "SLEEP ALLOWED", not "SLEEPING" (the Mac is in use, not asleep).
+func TestView_NormalStateSaysSleepAllowed(t *testing.T) {
+	m := testModel(StateNormal, 0, 0)
+	out := m.View()
+
+	if !strings.Contains(out, "SLEEP ALLOWED") {
+		t.Error("expected 'SLEEP ALLOWED' title for StateNormal")
+	}
+	if strings.Contains(out, "SLEEPING") {
+		t.Error("did not expect 'SLEEPING' title for StateNormal")
+	}
+}
+
+// TestView_UnknownStateWording checks the unknown state says "Checking
+// status..." only before a failure; after a failed check it must say the
+// status is unavailable and how to retry.
+func TestView_UnknownStateWording(t *testing.T) {
+	m := testModel(StateUnknown, 0, 0)
+	if out := m.View(); !strings.Contains(out, "Checking status...") {
+		t.Error("expected 'Checking status...' for unknown state before any error")
+	}
+
+	m.statusFailed = true
+	out := m.View()
+	if !strings.Contains(out, "Status unavailable, press r") {
+		t.Error("expected 'Status unavailable, press r' for unknown state after an error")
+	}
+	if strings.Contains(out, "Checking status...") {
+		t.Error("did not expect 'Checking status...' after a failed check")
+	}
+}
+
+// TestView_SpaceSaysToggleKeepAwake checks the Space binding is described as
+// toggling keep-awake, not "sleep on/off" (where "on" means sleep is off).
+func TestView_SpaceSaysToggleKeepAwake(t *testing.T) {
+	m := testModel(StateNormal, 0, 0)
+	out := m.View()
+
+	if !strings.Contains(out, "Toggle keep-awake") {
+		t.Error("expected 'Toggle keep-awake' wording for the Space binding")
+	}
+	if strings.Contains(out, "Toggle sleep on/off") {
+		t.Error("did not expect 'Toggle sleep on/off' wording")
+	}
+}
+
+// TestModel_StatusFailedLifecycle checks the failed-check flag is set on
+// errors, survives the error banner being cleared, and is only reset by a
+// successful status read.
+func TestModel_StatusFailedLifecycle(t *testing.T) {
+	m := testModel(StateUnknown, 0, 0)
+
+	updated, _ := m.Update(errorMsg{message: "Status check failed"})
+	m = updated.(model)
+	if !m.statusFailed {
+		t.Fatal("expected statusFailed to be set after errorMsg")
+	}
+
+	// The banner auto-clears, but the card must keep saying "unavailable".
+	updated, _ = m.Update(clearErrorMsg{})
+	m = updated.(model)
+	if !m.statusFailed {
+		t.Fatal("expected statusFailed to persist after clearErrorMsg")
+	}
+
+	updated, _ = m.Update(statusMsg{state: StateNormal})
+	m = updated.(model)
+	if m.statusFailed {
+		t.Fatal("expected statusFailed to be cleared after a successful status read")
 	}
 }
