@@ -9,17 +9,14 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"nosleep/cli"
 )
 
-// writeTestScript creates an executable stand-in for nosleep.sh so client
-// tests never run the real script (which calls pmset/sudo).
-func writeTestScript(t *testing.T, content string) string {
-	t.Helper()
-	path := filepath.Join(t.TempDir(), "nosleep-test.sh")
-	if err := os.WriteFile(path, []byte(content), 0755); err != nil {
-		t.Fatalf("failed to write test script: %v", err)
-	}
-	return path
+// testClient returns a Client that runs a stand-in script instead of
+// nosleep.sh, so client tests never call pmset or sudo.
+func testClient(script string) *Client {
+	return &Client{script: []byte(script)}
 }
 
 // TestRun_TimeoutKillsHungChild checks that run returns shortly after the
@@ -29,11 +26,10 @@ func TestRun_TimeoutKillsHungChild(t *testing.T) {
 	pidFile := filepath.Join(t.TempDir(), "child.pid")
 	// The background sleep inherits stdout, so killing only bash would
 	// leave cmd.Output() blocked on the pipe until the sleep finishes.
-	c := &Client{scriptPath: writeTestScript(t, `#!/bin/bash
-sleep 30 &
+	c := testClient(`sleep 30 &
 echo $! > "$1"
 sleep 30
-`)}
+`)
 
 	start := time.Now()
 	_, err := c.run(pidFile)
@@ -72,9 +68,7 @@ sleep 30
 // TestRun_NormalOutput checks that a script which exits promptly still
 // returns its output with the process-group and Cancel settings in place.
 func TestRun_NormalOutput(t *testing.T) {
-	c := &Client{scriptPath: writeTestScript(t, `#!/bin/bash
-echo '{"state":"normal","disablesleep":0}'
-`)}
+	c := testClient(`echo '{"state":"normal","disablesleep":0}'`)
 
 	state, err := c.Status()
 	if err != nil {
@@ -85,49 +79,48 @@ echo '{"state":"normal","disablesleep":0}'
 	}
 }
 
-// TestNewClient_ExtractsEmbeddedScript checks that NewClient writes the
-// embedded script to an executable temp file byte-identical to the source
-// cli/nosleep.sh, so the binary can never carry a stale copy.
-// The script is only written and read here, never executed.
-func TestNewClient_ExtractsEmbeddedScript(t *testing.T) {
-	c, err := NewClient()
-	if err != nil {
-		t.Fatalf("NewClient failed: %v", err)
-	}
-	defer c.Cleanup()
+// TestRun_ScriptNameAndArgs checks the bash -c wiring: the script sees
+// $0 == "nosleep" (so it names itself sensibly in messages) and the command
+// arguments as $1+.
+func TestRun_ScriptNameAndArgs(t *testing.T) {
+	c := testClient(`printf '%s|%s|%s' "$0" "$1" "$2"`)
 
-	got, err := os.ReadFile(c.scriptPath)
+	out, err := c.run("status", "--json")
 	if err != nil {
-		t.Fatalf("failed to read extracted script: %v", err)
+		t.Fatalf("run failed: %v", err)
 	}
+	if want := "nosleep|status|--json"; out != want {
+		t.Errorf("expected %q, got %q", want, out)
+	}
+}
+
+// TestNewClient_UsesEmbeddedScript checks that NewClient runs the script
+// embedded from cli/nosleep.sh, so the binary can never carry a stale copy.
+func TestNewClient_UsesEmbeddedScript(t *testing.T) {
 	want, err := os.ReadFile("../../cli/nosleep.sh")
 	if err != nil {
 		t.Fatalf("failed to read cli/nosleep.sh: %v", err)
 	}
-	if !bytes.Equal(got, want) {
-		t.Error("extracted script differs from cli/nosleep.sh")
-	}
-
-	info, err := os.Stat(c.scriptPath)
-	if err != nil {
-		t.Fatalf("failed to stat extracted script: %v", err)
-	}
-	if info.Mode().Perm()&0111 == 0 {
-		t.Errorf("extracted script is not executable: %v", info.Mode().Perm())
+	if got := NewClient().script; !bytes.Equal(got, want) || !bytes.Equal(got, cli.Script) {
+		t.Error("NewClient does not use the embedded cli/nosleep.sh")
 	}
 }
 
-// TestCleanup_RemovesScript checks that Cleanup deletes the temp script file.
-func TestCleanup_RemovesScript(t *testing.T) {
-	c, err := NewClient()
-	if err != nil {
-		t.Fatalf("NewClient failed: %v", err)
+// TestSetupCommand_RunsEmbeddedScript checks that setup runs the embedded
+// script through bash -c, with no temp file involved.
+func TestSetupCommand_RunsEmbeddedScript(t *testing.T) {
+	cmd := NewClient().SetupCommand()
+
+	if cmd.Path != "/bin/bash" {
+		t.Errorf("expected /bin/bash, got %q", cmd.Path)
 	}
-	path := c.scriptPath
-
-	c.Cleanup()
-
-	if _, err := os.Stat(path); !os.IsNotExist(err) {
-		t.Errorf("expected temp script to be removed, stat err = %v", err)
+	want := []string{"/bin/bash", "-c", string(cli.Script), "nosleep", "setup"}
+	if len(cmd.Args) != len(want) {
+		t.Fatalf("expected %d args, got %d", len(want), len(cmd.Args))
+	}
+	for i := range want {
+		if cmd.Args[i] != want[i] {
+			t.Errorf("arg %d: expected %q, got %q", i, want[i], cmd.Args[i])
+		}
 	}
 }
