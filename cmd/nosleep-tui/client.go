@@ -1,12 +1,14 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
+	"strings"
 	"syscall"
 	"time"
 
@@ -24,8 +26,10 @@ const (
 
 // statusResponse is the JSON output from "nosleep.sh status --json".
 type statusResponse struct {
+	Ok           bool   `json:"ok"`
 	State        string `json:"state"`
 	Disablesleep int    `json:"disablesleep"`
+	Error        string `json:"error,omitempty"`
 }
 
 // actionResponse is the JSON output from "nosleep.sh on/off/setup --json".
@@ -37,19 +41,9 @@ type actionResponse struct {
 }
 
 // ErrNeedsSetup reports that passwordless sudo is not configured. In --json
-// mode the script uses "sudo -n" and, when it fails, prints
+// mode the script uses "sudo -n" and, when sudo refuses, prints
 // {"ok":false,"error":"needs_setup"} and exits with code 3 instead of prompting.
 var ErrNeedsSetup = errors.New("setup required")
-
-// needsSetupResponse reports whether the script's JSON output signals that
-// passwordless sudo is not set up.
-func needsSetupResponse(out string) bool {
-	var resp actionResponse
-	if err := json.Unmarshal([]byte(out), &resp); err != nil {
-		return false
-	}
-	return resp.Error == "needs_setup"
-}
 
 // Client wraps the nosleep.sh script and provides Go-native methods.
 // The script is passed to bash directly, so no temp file is needed.
@@ -71,13 +65,18 @@ func (c *Client) bashArgs(args ...string) []string {
 // Status queries the current sleep state and returns a SleepState.
 func (c *Client) Status() (SleepState, error) {
 	out, err := c.run("status", "--json")
-	if err != nil {
-		return StateUnknown, fmt.Errorf("status check failed: %w", err)
-	}
 
+	// The script reports failures as JSON on stdout even with a non-zero
+	// exit, so parse first and only fall back to the exec error.
 	var resp statusResponse
-	if err := json.Unmarshal([]byte(out), &resp); err != nil {
-		return StateUnknown, fmt.Errorf("failed to parse status JSON response: %w", err)
+	if jsonErr := json.Unmarshal([]byte(out), &resp); jsonErr != nil {
+		if err != nil {
+			return StateUnknown, fmt.Errorf("Status check failed: %w", err)
+		}
+		return StateUnknown, fmt.Errorf("failed to parse status JSON response: %w", jsonErr)
+	}
+	if !resp.Ok {
+		return StateUnknown, fmt.Errorf("Status check failed: %s", resp.Error)
 	}
 
 	switch resp.State {
@@ -93,20 +92,18 @@ func (c *Client) Status() (SleepState, error) {
 // On disables system sleep (runs "nosleep.sh on").
 func (c *Client) On() error {
 	out, err := c.run("on", "--json")
-	// The script prints the needs_setup JSON even though it exits non-zero,
-	// so check the output before treating the exit status as a failure.
-	if needsSetupResponse(out) {
+	var resp actionResponse
+	if jsonErr := json.Unmarshal([]byte(out), &resp); jsonErr != nil {
+		if err != nil {
+			return fmt.Errorf("Failed to disable sleep: %w", err)
+		}
+		return fmt.Errorf("failed to parse on JSON response: %w", jsonErr)
+	}
+	if resp.Error == "needs_setup" {
 		return ErrNeedsSetup
 	}
-	if err != nil {
-		return fmt.Errorf("failed to disable sleep: %w", err)
-	}
-	var resp actionResponse
-	if err := json.Unmarshal([]byte(out), &resp); err != nil {
-		return fmt.Errorf("failed to parse on JSON response: %w", err)
-	}
 	if !resp.Ok {
-		return fmt.Errorf("on command reported failure: %s", resp.Action)
+		return fmt.Errorf("Failed to disable sleep: %s", resp.Error)
 	}
 	return nil
 }
@@ -114,18 +111,18 @@ func (c *Client) On() error {
 // Off re-enables system sleep (runs "nosleep.sh off").
 func (c *Client) Off() error {
 	out, err := c.run("off", "--json")
-	if needsSetupResponse(out) {
+	var resp actionResponse
+	if jsonErr := json.Unmarshal([]byte(out), &resp); jsonErr != nil {
+		if err != nil {
+			return fmt.Errorf("Failed to enable sleep: %w", err)
+		}
+		return fmt.Errorf("failed to parse off JSON response: %w", jsonErr)
+	}
+	if resp.Error == "needs_setup" {
 		return ErrNeedsSetup
 	}
-	if err != nil {
-		return fmt.Errorf("failed to enable sleep: %w", err)
-	}
-	var resp actionResponse
-	if err := json.Unmarshal([]byte(out), &resp); err != nil {
-		return fmt.Errorf("failed to parse off JSON response: %w", err)
-	}
 	if !resp.Ok {
-		return fmt.Errorf("off command reported failure: %s", resp.Action)
+		return fmt.Errorf("Failed to enable sleep: %s", resp.Error)
 	}
 	return nil
 }
@@ -158,10 +155,17 @@ func (c *Client) run(args ...string) (string, error) {
 	// Backstop: if a child survives the group kill, close the pipes after
 	// 1 second so Output() still returns.
 	cmd.WaitDelay = time.Second
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
 	out, err := cmd.Output()
 
 	if ctx.Err() == context.DeadlineExceeded {
 		return "", fmt.Errorf("command timed out after 5 seconds: %w", context.DeadlineExceeded)
+	}
+
+	// Keep stderr for failures that never reached the script's JSON output.
+	if err != nil && stderr.Len() > 0 {
+		err = fmt.Errorf("%w: %s", err, strings.TrimSpace(stderr.String()))
 	}
 
 	return string(out), err

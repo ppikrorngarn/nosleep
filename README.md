@@ -39,13 +39,15 @@ chmod +x cli/nosleep.sh
 All commands accept `--json` for machine-readable output:
 
 ```bash
-./cli/nosleep.sh status --json   # {"state":"awake","disablesleep":1}
+./cli/nosleep.sh status --json   # {"ok":true,"state":"awake","disablesleep":1}
 ./cli/nosleep.sh on --json       # {"ok":true,"action":"on"}
 ./cli/nosleep.sh off --json      # {"ok":true,"action":"off"}
 ./cli/nosleep.sh setup --json    # {"ok":true,"action":"setup","user":"yourname"}
 ```
 
-In `--json` mode, `on` and `off` run `sudo -n`, so they never prompt for a password. If passwordless sudo is not set up, they print `{"ok":false,"error":"needs_setup"}` and exit with code `3` — run `setup` first. The TUI and GUI read this same result to show their "setup required" state.
+In `--json` mode a failure always prints exactly one JSON object with an error message and exits non-zero, e.g. `{"ok":false,"error":"pmset: ..."}`.
+
+`on` and `off` run `sudo -n` in `--json` mode, so they never prompt for a password. If passwordless sudo is not set up, they print `{"ok":false,"error":"needs_setup"}` and exit with code `3` — run `setup` first. The TUI and GUI read this same result to show their "setup required" state.
 
 ## Example Scenarios
 

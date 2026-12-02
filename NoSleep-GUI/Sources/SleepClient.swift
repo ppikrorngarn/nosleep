@@ -7,6 +7,7 @@ final class SleepClient {
         case executionFailed(exitCode: Int32, stderr: String)
         case invalidOutput
         case needsSetup
+        case scriptFailure(String)
 
         var errorDescription: String? {
             switch self {
@@ -15,6 +16,7 @@ final class SleepClient {
             case .executionFailed(let code, let err): return "Execution failed (\(code)): \(err)"
             case .invalidOutput: return "Failed to parse script output."
             case .needsSetup: return "Passwordless sudo is not set up. Run setup first."
+            case .scriptFailure(let message): return message
             }
         }
     }
@@ -94,7 +96,9 @@ final class SleepClient {
         if result.exitCode == Self.needsSetupExitCode {
             throw ClientError.needsSetup
         }
-        guard result.exitCode == 0 else {
+        // In --json mode the script reports other failures as a JSON object on stdout
+        // even with a non-zero exit; only fall back to stderr when there is none.
+        if result.exitCode != 0 && result.stdout.isEmpty {
             throw ClientError.executionFailed(exitCode: result.exitCode, stderr: result.stderr)
         }
         return result.stdout
@@ -105,6 +109,9 @@ final class SleepClient {
         guard let resp = try? JSONDecoder().decode(StatusResponse.self, from: data) else {
             throw ClientError.invalidOutput
         }
+        if !resp.ok {
+            throw ClientError.scriptFailure("Status check failed: \(resp.error ?? "unknown error")")
+        }
         return resp.parsedState
     }
 
@@ -113,7 +120,9 @@ final class SleepClient {
         guard let resp = try? JSONDecoder().decode(ActionResponse.self, from: data) else {
             throw ClientError.invalidOutput
         }
-        if !resp.ok { throw ClientError.executionFailed(exitCode: 1, stderr: "Script reported failure via JSON") }
+        if !resp.ok {
+            throw ClientError.scriptFailure("Failed to disable sleep: \(resp.error ?? "unknown error")")
+        }
     }
 
     func turnOff() async throws {
@@ -121,7 +130,9 @@ final class SleepClient {
         guard let resp = try? JSONDecoder().decode(ActionResponse.self, from: data) else {
             throw ClientError.invalidOutput
         }
-        if !resp.ok { throw ClientError.executionFailed(exitCode: 1, stderr: "Script reported failure via JSON") }
+        if !resp.ok {
+            throw ClientError.scriptFailure("Failed to enable sleep: \(resp.error ?? "unknown error")")
+        }
     }
 
     // The user name and script path stay out of the script source: osascript hands them over as

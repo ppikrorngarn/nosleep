@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"fmt"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -14,7 +13,8 @@ func checkStatus(client *Client) tea.Cmd {
 	return func() tea.Msg {
 		state, err := client.Status()
 		if err != nil {
-			return errorMsg{message: fmt.Sprintf("Status check failed: %v", err)}
+			// The client already wraps the error once for display.
+			return errorMsg{message: err.Error()}
 		}
 
 		return statusMsg{state: state}
@@ -39,7 +39,7 @@ func toggleSleep(client *Client, action string) tea.Cmd {
 			return errorMsg{message: "Setup required — press S to enable passwordless mode"}
 		}
 		if err != nil {
-			return errorMsg{message: fmt.Sprintf("Failed to %s sleep: %v", action, err)}
+			return errorMsg{message: err.Error()}
 		}
 
 		// For on/off, we want to refresh status after completion

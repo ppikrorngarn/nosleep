@@ -69,7 +69,7 @@ sleep 30
 // TestRun_NormalOutput checks that a script which exits promptly still
 // returns its output with the process-group and Cancel settings in place.
 func TestRun_NormalOutput(t *testing.T) {
-	c := testClient(`echo '{"state":"normal","disablesleep":0}'`)
+	c := testClient(`echo '{"ok":true,"state":"normal","disablesleep":0}'`)
 
 	state, err := c.Status()
 	if err != nil {
@@ -138,30 +138,117 @@ func TestOnOff_NeedsSetup(t *testing.T) {
 	}
 }
 
-// TestNeedsSetupResponse covers the JSON contract the script uses in --json
-// mode when "sudo -n" fails: {"ok":false,"error":"needs_setup"}. Detection must
-// key off the error field, not the ok flag or the action name.
-func TestNeedsSetupResponse(t *testing.T) {
-	cases := []struct {
-		name string
-		out  string
-		want bool
-	}{
-		{"needs_setup", `{"ok":false,"error":"needs_setup"}`, true},
-		{"on success", `{"ok":true,"action":"on"}`, false},
-		{"off success", `{"ok":true,"action":"off"}`, false},
-		{"setup success", `{"ok":true,"action":"setup","user":"someone"}`, false},
-		{"failure without error field", `{"ok":false,"action":"on"}`, false},
-		{"other error", `{"ok":false,"error":"something_else"}`, false},
-		{"empty", "", false},
-		{"not json", "sudo: a password is required", false},
+// TestOn_JSONFailureSurfacesScriptError checks that a non-zero exit with an
+// ok:false JSON object surfaces the script's error string, wrapped once.
+func TestOn_JSONFailureSurfacesScriptError(t *testing.T) {
+	c := testClient("printf '%s\\n' '{\"ok\":false,\"error\":\"sudo: a password is required\"}'\nexit 1\n")
+	err := c.On()
+	if err == nil {
+		t.Fatal("expected an error from On()")
 	}
+	want := "Failed to disable sleep: sudo: a password is required"
+	if err.Error() != want {
+		t.Errorf("got %q, want %q", err.Error(), want)
+	}
+}
 
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := needsSetupResponse(tc.out); got != tc.want {
-				t.Errorf("needsSetupResponse(%q) = %v, want %v", tc.out, got, tc.want)
-			}
-		})
+// TestOff_JSONFailureSurfacesScriptError is the off counterpart.
+func TestOff_JSONFailureSurfacesScriptError(t *testing.T) {
+	c := testClient("printf '%s\\n' '{\"ok\":false,\"error\":\"sudo: a password is required\"}'\nexit 1\n")
+	err := c.Off()
+	if err == nil {
+		t.Fatal("expected an error from Off()")
+	}
+	want := "Failed to enable sleep: sudo: a password is required"
+	if err.Error() != want {
+		t.Errorf("got %q, want %q", err.Error(), want)
+	}
+}
+
+// TestStatus_JSONFailureSurfacesScriptError checks the status failure object.
+func TestStatus_JSONFailureSurfacesScriptError(t *testing.T) {
+	c := testClient("printf '%s\\n' '{\"ok\":false,\"error\":\"pmset exploded\"}'\nexit 1\n")
+	state, err := c.Status()
+	if err == nil {
+		t.Fatal("expected an error from Status()")
+	}
+	if state != StateUnknown {
+		t.Errorf("expected StateUnknown, got %s", state)
+	}
+	want := "Status check failed: pmset exploded"
+	if err.Error() != want {
+		t.Errorf("got %q, want %q", err.Error(), want)
+	}
+}
+
+// TestStatus_Success checks the ok:true status shapes still parse.
+func TestStatus_Success(t *testing.T) {
+	for _, tc := range []struct {
+		json string
+		want SleepState
+	}{
+		{`{"ok":true,"state":"awake","disablesleep":1}`, StateAwake},
+		{`{"ok":true,"state":"normal","disablesleep":0}`, StateNormal},
+	} {
+		c := testClient("printf '%s\\n' '" + tc.json + "'\n")
+		state, err := c.Status()
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if state != tc.want {
+			t.Errorf("json=%s: got %s, want %s", tc.json, state, tc.want)
+		}
+	}
+}
+
+// TestOn_Success checks the ok:true action shape.
+func TestOn_Success(t *testing.T) {
+	c := testClient("printf '%s\\n' '{\"ok\":true,\"action\":\"on\"}'\n")
+	if err := c.On(); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+// TestOn_NonJSONFailureIncludesStderr checks that failures which never reach
+// the script's JSON output (e.g. bash itself failing) still show stderr
+// instead of a bare "exit status 1".
+func TestOn_NonJSONFailureIncludesStderr(t *testing.T) {
+	c := testClient("echo 'bash: boom' >&2\nexit 1\n")
+	err := c.On()
+	if err == nil {
+		t.Fatal("expected an error from On()")
+	}
+	if !strings.Contains(err.Error(), "bash: boom") {
+		t.Errorf("expected stderr text in error, got %q", err.Error())
+	}
+	if !strings.HasPrefix(err.Error(), "Failed to disable sleep: ") {
+		t.Errorf("expected a single client wrap, got %q", err.Error())
+	}
+}
+
+// TestOn_InvalidJSON checks the parse-error path on an otherwise clean exit.
+func TestOn_InvalidJSON(t *testing.T) {
+	c := testClient("echo 'not json'\n")
+	err := c.On()
+	if err == nil {
+		t.Fatal("expected an error from On()")
+	}
+	if !strings.Contains(err.Error(), "failed to parse on JSON response") {
+		t.Errorf("expected parse error, got %q", err.Error())
+	}
+}
+
+// TestCheckStatus_NoDoubleWrap checks that the command layer passes the
+// client's message through instead of wrapping it a second time.
+func TestCheckStatus_NoDoubleWrap(t *testing.T) {
+	c := testClient("printf '%s\\n' '{\"ok\":false,\"error\":\"pmset exploded\"}'\nexit 1\n")
+	msg := checkStatus(c)()
+	em, ok := msg.(errorMsg)
+	if !ok {
+		t.Fatalf("expected errorMsg, got %T", msg)
+	}
+	want := "Status check failed: pmset exploded"
+	if em.message != want {
+		t.Errorf("got %q, want %q", em.message, want)
 	}
 }

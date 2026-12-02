@@ -31,16 +31,20 @@ enum SleepState: String, CaseIterable, Codable {
 }
 
 struct StatusResponse: Codable {
-    let state: String
-    let disablesleep: Int
+    let ok: Bool
+    // Absent in the failure object, which only carries ok and error.
+    let state: String?
+    let disablesleep: Int?
+    let error: String?
 
     var parsedState: SleepState {
-        return SleepState(rawValue: state) ?? .unknown
+        return SleepState(rawValue: state ?? "") ?? .unknown
     }
 }
 
 struct ActionResponse: Codable {
     let ok: Bool
-    let action: String
+    let action: String?
     let user: String?
+    let error: String?
 }
