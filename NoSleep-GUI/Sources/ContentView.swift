@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct ContentView: View {
-    @State private var model = NoSleepModel()
+    let model: NoSleepModel
 
     var body: some View {
         VStack(spacing: 16) {
@@ -79,13 +79,6 @@ struct ContentView: View {
         }
         .padding(24)
         .frame(width: 320)
-        .task {
-            await model.refreshStatus(checkSetup: true)
-            while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 5_000_000_000)
-                await model.pollStatus()
-            }
-        }
     }
 }
 
