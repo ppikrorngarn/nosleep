@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/charmbracelet/bubbles/spinner"
@@ -148,5 +149,47 @@ func TestUpdate_HelpDrivenByShowHelp(t *testing.T) {
 	m = updated.(model)
 	if m.showHelp || cmd != nil {
 		t.Errorf("expected esc to close help without quitting, got showHelp=%v cmd=%v", m.showHelp, cmd)
+	}
+}
+
+// TestClearErrorMsg_StaleTimerIgnored checks that a clear timer from an older
+// error does not wipe out a newer error message.
+func TestClearErrorMsg_StaleTimerIgnored(t *testing.T) {
+	m := initialModel(nil)
+	next, _ := m.handleError("first error")
+	next, _ = next.(model).handleError("second error")
+	m = next.(model)
+
+	stale := clearErrorMsg{seq: m.errorSeq - 1}
+	next, _ = m.Update(stale)
+	if got := next.(model).errorMessage; got != "second error" {
+		t.Errorf("stale timer changed error message to %q, want %q", got, "second error")
+	}
+}
+
+// TestClearErrorMsg_CurrentTimerClears checks that the timer belonging to the
+// latest error still clears it.
+func TestClearErrorMsg_CurrentTimerClears(t *testing.T) {
+	m := initialModel(nil)
+	next, _ := m.handleError("some error")
+	m = next.(model)
+
+	next, _ = m.Update(clearErrorMsg{seq: m.errorSeq})
+	if got := next.(model).errorMessage; got != "" {
+		t.Errorf("current timer left error message %q, want empty", got)
+	}
+}
+
+// TestKeyBindings_SharedByHelpAndControls checks that every binding in the
+// shared slice appears in both the help text and the controls list.
+func TestKeyBindings_SharedByHelpAndControls(t *testing.T) {
+	controls := createControls(testModel(StateNormal, 0, 0))
+	for _, kb := range keyBindings {
+		if !strings.Contains(helpText, kb.key) || !strings.Contains(helpText, kb.label) {
+			t.Errorf("help text missing binding %q / %q", kb.key, kb.label)
+		}
+		if !strings.Contains(controls, kb.key) || !strings.Contains(controls, kb.label) {
+			t.Errorf("controls list missing binding %q / %q", kb.key, kb.label)
+		}
 	}
 }

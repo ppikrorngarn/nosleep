@@ -58,7 +58,7 @@ final class NoSleepModel {
         defer { endOperation() }
 
         do {
-            if disabled { try await client.turnOn() } else { try await client.turnOff() }
+            try await client.setDisabled(disabled)
             // Reflect the command that just succeeded, so a failed re-read cannot leave the
             // switch showing the opposite of what the system is actually doing
             sleepState = disabled ? .awake : .normal

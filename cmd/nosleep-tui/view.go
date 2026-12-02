@@ -107,7 +107,7 @@ func createStatusCard(m model) string {
 	}
 
 	// Create the card with appropriate styling
-	cardStyle := cardBaseStyle.Copy().
+	cardStyle := cardBaseStyle.
 		Background(bgColor).
 		Foreground(textColor)
 
@@ -120,16 +120,6 @@ func createStatusCard(m model) string {
 func createControls(m model) string {
 	var controls strings.Builder
 
-	// Base controls
-	baseControls := []string{
-		"Space Toggle keep-awake",
-		"s     Setup passwordless mode",
-		"h     Open help",
-		"esc   Close help / Quit",
-		"r     Refresh",
-		"q     Quit",
-	}
-
 	// Always reserve a line for the battery warning so the layout height
 	// stays constant when toggling between ON/OFF states.
 	if m.sleepState == StateAwake {
@@ -140,8 +130,8 @@ func createControls(m model) string {
 	controls.WriteString("\n")
 
 	// Add controls
-	for _, ctrl := range baseControls {
-		controls.WriteString(textSubtle.Render("  " + ctrl))
+	for _, kb := range keyBindings {
+		controls.WriteString(textSubtle.Render(fmt.Sprintf("  %-6s%s", kb.key, kb.label)))
 		controls.WriteString("\n")
 	}
 

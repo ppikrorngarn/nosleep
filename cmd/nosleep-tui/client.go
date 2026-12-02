@@ -26,18 +26,15 @@ const (
 
 // statusResponse is the JSON output from "nosleep.sh status --json".
 type statusResponse struct {
-	Ok           bool   `json:"ok"`
-	State        string `json:"state"`
-	Disablesleep int    `json:"disablesleep"`
-	Error        string `json:"error,omitempty"`
+	Ok    bool   `json:"ok"`
+	State string `json:"state"`
+	Error string `json:"error,omitempty"`
 }
 
 // actionResponse is the JSON output from "nosleep.sh on/off/setup --json".
 type actionResponse struct {
-	Ok     bool   `json:"ok"`
-	Action string `json:"action"`
-	User   string `json:"user,omitempty"`
-	Error  string `json:"error,omitempty"`
+	Ok    bool   `json:"ok"`
+	Error string `json:"error,omitempty"`
 }
 
 // ErrNeedsSetup reports that passwordless sudo is not configured. In --json
@@ -90,39 +87,30 @@ func (c *Client) Status() (SleepState, error) {
 }
 
 // On disables system sleep (runs "nosleep.sh on").
-func (c *Client) On() error {
-	out, err := c.run("on", "--json")
-	var resp actionResponse
-	if jsonErr := json.Unmarshal([]byte(out), &resp); jsonErr != nil {
-		if err != nil {
-			return fmt.Errorf("Failed to disable sleep: %w", err)
-		}
-		return fmt.Errorf("failed to parse on JSON response: %w", jsonErr)
-	}
-	if resp.Error == "needs_setup" {
-		return ErrNeedsSetup
-	}
-	if !resp.Ok {
-		return fmt.Errorf("Failed to disable sleep: %s", resp.Error)
-	}
-	return nil
-}
+func (c *Client) On() error { return c.SetDisabled(true) }
 
 // Off re-enables system sleep (runs "nosleep.sh off").
-func (c *Client) Off() error {
-	out, err := c.run("off", "--json")
+func (c *Client) Off() error { return c.SetDisabled(false) }
+
+// SetDisabled turns the system disablesleep setting on or off.
+func (c *Client) SetDisabled(disabled bool) error {
+	action, verb := "off", "enable"
+	if disabled {
+		action, verb = "on", "disable"
+	}
+	out, err := c.run(action, "--json")
 	var resp actionResponse
 	if jsonErr := json.Unmarshal([]byte(out), &resp); jsonErr != nil {
 		if err != nil {
-			return fmt.Errorf("Failed to enable sleep: %w", err)
+			return fmt.Errorf("Failed to %s sleep: %w", verb, err)
 		}
-		return fmt.Errorf("failed to parse off JSON response: %w", jsonErr)
+		return fmt.Errorf("failed to parse %s JSON response: %w", action, jsonErr)
 	}
 	if resp.Error == "needs_setup" {
 		return ErrNeedsSetup
 	}
 	if !resp.Ok {
-		return fmt.Errorf("Failed to enable sleep: %s", resp.Error)
+		return fmt.Errorf("Failed to %s sleep: %s", verb, resp.Error)
 	}
 	return nil
 }
