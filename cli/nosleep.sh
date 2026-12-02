@@ -7,23 +7,25 @@ usage() {
   script_name="$(basename "$0")"
 
   cat <<EOF
-Usage: ${script_name} [on|off|status|setup|help]
+Usage: ${script_name} [on|off|status|setup|unsetup|help]
 
 Commands:
   on      Disable system sleep on macOS
   off     Re-enable system sleep on macOS
   status  Show whether sleep is currently disabled
   setup   Install a sudoers rule so on/off stop asking for a password
+  unsetup Remove your sudoers rule installed by setup
   help    Show this message
 
 Options:
-  --json  Output machine-readable JSON (applies to on, off, status, setup)
+  --json  Output machine-readable JSON (applies to on, off, status, setup, unsetup)
 
 Examples:
   ./${script_name} status
   ./${script_name} on
   ./${script_name} off
   ./${script_name} setup
+  ./${script_name} unsetup
   ./${script_name} status --json
 EOF
 }
@@ -95,53 +97,45 @@ valid_username() {
 # account's rule, drop any stale rule for this user, then add the canonical one.
 sudoers_content() {
   local user="$1"
-  awk -v user="$user" '$1 != user' || return 1
+  sudoers_without "$user" || return 1
   sudoers_rule "$user"
 }
 
-# Write /etc/sudoers.d/nosleep safely: validate the user, build the content in a
-# temp file, install a root-owned staging copy, check that copy with visudo,
-# then rename it over the target. Another account's existing rule is preserved
-# rather than overwritten. Every step is checked explicitly so the function
-# also fails cleanly when errexit is off (e.g. `setup_sudoers && echo ...`).
-setup_sudoers() {
-  local user="${USER:-}"
-  if ! valid_username "$user"; then
-    echo "Error: '${user}' is not a plain account name; refusing to write a sudoers rule." >&2
-    return 1
-  fi
+# Copy the drop-in on stdin without the given user's rule.
+sudoers_without() {
+  awk -v user="$1" '$1 != user'
+}
 
-  local target="/etc/sudoers.d/nosleep"
-  local staged="${target}.new"
-  local tmp
-  if ! tmp="$(mktemp)"; then
-    echo "Error: could not create a temporary file." >&2
-    return 1
-  fi
-
+# Read the current drop-in for this user's change: keep every other account's
+# rule and pass the content through the given filter into the file named by $2.
+# Returns 2 when there is no drop-in yet, 1 on any error.
+read_sudoers_through() {
+  local filter="$1" out="$2" user="$3" target="/etc/sudoers.d/nosleep"
   if /usr/bin/sudo test -f "$target"; then
-    if ! /usr/bin/sudo cat "$target" | sudoers_content "$user" > "$tmp"; then
-      rm -f "$tmp"
-      echo "Error: could not read $target; nothing was installed." >&2
+    if ! /usr/bin/sudo cat "$target" | "$filter" "$user" > "$out"; then
+      echo "Error: could not read $target; nothing was changed." >&2
       return 1
     fi
   elif /usr/bin/sudo /usr/bin/true; then
-    if ! sudoers_content "$user" < /dev/null > "$tmp"; then
-      rm -f "$tmp"
-      echo "Error: could not build the sudoers file; nothing was installed." >&2
-      return 1
-    fi
+    return 2
   else
     # sudo itself failed, not a missing file: abort rather than risk dropping
     # another account's rules.
-    rm -f "$tmp"
-    echo "Error: could not check $target with sudo; nothing was installed." >&2
+    echo "Error: could not check $target with sudo; nothing was changed." >&2
     return 1
   fi
+}
 
-  # Validate the root-owned copy, not the user-owned temp file: otherwise a
-  # same-user process could swap the temp content between the check and the
-  # install. The dot in the staged name makes sudo ignore it until the rename.
+# Install the content of the user-owned temp file $1 as /etc/sudoers.d/nosleep:
+# stage a root-owned copy, check that copy with visudo, then rename it over the
+# target. The temp file is always removed. Validating the root-owned copy, not
+# the temp file, means a same-user process cannot swap the content between the
+# check and the install; the dot in the staged name makes sudo ignore it until
+# the rename.
+install_sudoers_file() {
+  local tmp="$1" target="/etc/sudoers.d/nosleep"
+  local staged="${target}.new"
+
   if ! /usr/bin/sudo /usr/bin/install -m 0440 -o root -g wheel "$tmp" "$staged"; then
     rm -f "$tmp"
     echo "Error: could not stage the sudoers file; nothing was installed." >&2
@@ -160,6 +154,73 @@ setup_sudoers() {
     echo "Error: could not install the sudoers file." >&2
     return 1
   fi
+}
+
+# Add this user's rule to /etc/sudoers.d/nosleep, keeping every other account's
+# rule. Every step is checked explicitly so the function also fails cleanly when
+# errexit is off (e.g. `setup_sudoers && echo ...`).
+setup_sudoers() {
+  local user="${USER:-}"
+  if ! valid_username "$user"; then
+    echo "Error: '${user}' is not a plain account name; refusing to write a sudoers rule." >&2
+    return 1
+  fi
+
+  local tmp rc=0
+  if ! tmp="$(mktemp)"; then
+    echo "Error: could not create a temporary file." >&2
+    return 1
+  fi
+
+  read_sudoers_through sudoers_content "$tmp" "$user" || rc=$?
+  if (( rc == 2 )); then
+    if ! sudoers_content "$user" < /dev/null > "$tmp"; then
+      rm -f "$tmp"
+      echo "Error: could not build the sudoers file; nothing was installed." >&2
+      return 1
+    fi
+  elif (( rc != 0 )); then
+    rm -f "$tmp"
+    return 1
+  fi
+
+  install_sudoers_file "$tmp"
+}
+
+# Remove only this user's rule from /etc/sudoers.d/nosleep. Other accounts keep
+# theirs; the file itself is deleted once no rule is left in it.
+unsetup_sudoers() {
+  local user="${USER:-}"
+  if ! valid_username "$user"; then
+    echo "Error: '${user}' is not a plain account name; refusing to change the sudoers rule." >&2
+    return 1
+  fi
+
+  local tmp rc=0
+  if ! tmp="$(mktemp)"; then
+    echo "Error: could not create a temporary file." >&2
+    return 1
+  fi
+
+  read_sudoers_through sudoers_without "$tmp" "$user" || rc=$?
+  if (( rc == 2 )); then
+    rm -f "$tmp"
+    return 0
+  elif (( rc != 0 )); then
+    rm -f "$tmp"
+    return 1
+  fi
+
+  if ! grep -q '[^[:space:]]' "$tmp"; then
+    rm -f "$tmp"
+    if ! /usr/bin/sudo /bin/rm -f /etc/sudoers.d/nosleep; then
+      echo "Error: could not remove /etc/sudoers.d/nosleep." >&2
+      return 1
+    fi
+    return 0
+  fi
+
+  install_sudoers_file "$tmp"
 }
 
 main() {
@@ -232,6 +293,20 @@ main() {
         echo "Setting up password-less nosleep for user '${USER:-}'..."
         setup_sudoers
         echo "Done. You can now run '${script_name} on' and '${script_name} off' without a password."
+      fi
+      ;;
+    unsetup)
+      if $json_output; then
+        local err
+        if err="$(unsetup_sudoers 2>&1 >/dev/null)"; then
+          echo '{"ok":true,"action":"unsetup"}'
+        else
+          json_error "${err:-failed to update /etc/sudoers.d/nosleep}"
+        fi
+      else
+        echo "Removing password-less nosleep setup for user '${USER:-}'..."
+        unsetup_sudoers
+        echo "Done. '${script_name} on' and '${script_name} off' will ask for a password again."
       fi
       ;;
     help|-h|--help)

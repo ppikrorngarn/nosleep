@@ -140,3 +140,13 @@ func TestSourceOnlySkipsMain(t *testing.T) {
 		t.Errorf("NOSLEEP_SOURCE_ONLY=1 still ran main:\n%s", out)
 	}
 }
+
+// unsetup must remove only this user's rule and keep other accounts' rules.
+func TestSudoersWithoutKeepsOtherAccounts(t *testing.T) {
+	existing := "alice " + ruleTail + "\nbob " + ruleTail
+	got := bashSnippet(t, `printf '%s\n' "$2" | sudoers_without alice`, existing)
+	want := "bob " + ruleTail
+	if got != want {
+		t.Errorf("sudoers_without:\n got %q\nwant %q", got, want)
+	}
+}

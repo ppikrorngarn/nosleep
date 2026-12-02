@@ -25,6 +25,7 @@ chmod +x cli/nosleep.sh
 ./cli/nosleep.sh off
 ./cli/nosleep.sh status
 ./cli/nosleep.sh setup
+./cli/nosleep.sh unsetup
 ./cli/nosleep.sh help
 ```
 
@@ -34,6 +35,7 @@ chmod +x cli/nosleep.sh
 - `off` runs `sudo pmset -a disablesleep 0`
 - `status` reads the current `disablesleep` value from `pmset`
 - `setup` installs a sudoers rule so `on`/`off` stop asking for a password
+- `unsetup` removes your sudoers rule (rules other accounts added are kept)
 - `help` shows the usage message
 
 All commands accept `--json` for machine-readable output:
@@ -43,6 +45,7 @@ All commands accept `--json` for machine-readable output:
 ./cli/nosleep.sh on --json       # {"ok":true,"action":"on"}
 ./cli/nosleep.sh off --json      # {"ok":true,"action":"off"}
 ./cli/nosleep.sh setup --json    # {"ok":true,"action":"setup","user":"yourname"}
+./cli/nosleep.sh unsetup --json  # {"ok":true,"action":"unsetup"}
 ```
 
 In `--json` mode a failure always prints exactly one JSON object with an error message and exits non-zero, e.g. `{"ok":false,"error":"pmset: ..."}`.
@@ -99,7 +102,7 @@ The easiest way:
 ./cli/nosleep.sh setup
 ```
 
-This creates a sudoers drop-in file for the current user. You'll enter your password once during setup — after that, `on` and `off` work without prompting. In the native GUI, the same step is **Set Up Now**.
+This creates a sudoers drop-in file for the current user. You'll enter your password once during setup — after that, `on` and `off` work without prompting. In the native GUI, the same step is **Set Up Now**. To remove the rule later, run `./cli/nosleep.sh unsetup`.
 
 `setup` validates the rule with `visudo` before installing it as `root:wheel` with mode `0440`, and it keeps any rule another account already added instead of overwriting the file.
 
@@ -170,6 +173,8 @@ You can run it directly or with make:
 # or
 make run
 ```
+
+The sleep setting persists after the TUI exits. If you quit while sleep is still disabled, the TUI prints a reminder: `Sleep is still disabled. Run nosleep off when done.`
 
 ### Demo
 
