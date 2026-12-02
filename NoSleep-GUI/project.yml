@@ -31,6 +31,8 @@ targets:
         CFBundleIconFile: AppIcon
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # Menu bar only: no Dock icon, no Cmd+Tab entry.
+        LSUIElement: true
     entitlements:
       path: NoSleep-GUI.entitlements
       properties:

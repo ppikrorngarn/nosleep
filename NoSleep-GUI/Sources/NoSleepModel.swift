@@ -13,10 +13,20 @@ final class NoSleepModel {
     var errorMessage: String = ""
     var needsSetup: Bool = false
 
+    // The always-visible menu bar label. Setup-required wins over the sleep state:
+    // a broken sudoers rule matters more than what pmset currently says.
+    var menuBarIcon: String {
+        needsSetup ? "⚠️" : sleepState.iconName
+    }
+
     @ObservationIgnored private let client = SleepClient()
     @ObservationIgnored private var pollTask: Task<Void, Never>?
 
-    // App-lifetime polling, started once by the App scene. It must not live in a view's
+    init() {
+        startPolling()
+    }
+
+    // App-lifetime polling, started once at init. It must not live in a view's
     // .task: a menu bar popover's content view goes away when the popover closes, and the
     // status would go stale with it.
     func startPolling() {
