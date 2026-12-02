@@ -1,6 +1,6 @@
 # nosleep
 
-A tiny macOS shell script (with a TUI and a native GUI) for toggling system sleep with `pmset`.
+A tiny macOS shell script (with a TUI and a menu bar GUI) for toggling system sleep with `pmset`.
 
 It is intended for cases where you need a system-level sleep toggle, including lid-closed use, rather than a temporary per-process keep-awake command.
 
@@ -13,7 +13,7 @@ NoSleep ships in a few flavors — pick whichever feels most comfortable:
 | **Bash script** (`cli/nosleep.sh`) | Minimalists who like one-liners and shell history | `./cli/nosleep.sh on` |
 | **TUI dashboard** | People who want a keyboard-driven visual interface | `make run` |
 | **TUI Mac app** (`NoSleep-TUI.app`) | The TUI, as a double-clickable app (opens in Terminal) | `make tui-app`, then copy to `/Applications` |
-| **Native GUI** | A regular Mac window with a keep-awake toggle | `make gui` |
+| **Menu bar GUI** | A menu bar icon with a keep-awake popover | `make gui` |
 
 All of these call into the same `nosleep.sh` under the hood — the TUI and both apps just embed it for convenience, so behavior is identical across them. Pick whichever fits your workflow.
 
@@ -105,7 +105,7 @@ The easiest way:
 ./cli/nosleep.sh setup
 ```
 
-This creates a sudoers drop-in file for the current user. You'll enter your password once during setup — after that, `on` and `off` work without prompting. In the native GUI, the same step is **Set Up Now**. To remove the rule later, run `./cli/nosleep.sh unsetup`.
+This creates a sudoers drop-in file for the current user. You'll enter your password once during setup — after that, `on` and `off` work without prompting. In the menu bar GUI, the same step is **Set Up Now**. To remove the rule later, run `./cli/nosleep.sh unsetup`.
 
 `setup` validates the rule with `visudo` before installing it as `root:wheel` with mode `0440`, and it keeps any rule another account already added instead of overwriting the file.
 
@@ -140,7 +140,7 @@ Runs the TUI's Go tests, the `nosleep.sh` script tests (with `pmset` and `sudo` 
 
 ## Automated Builds
 
-Releases are automatically built and published to GitHub Releases when a new tag is pushed. The workflow runs `make test` first, then builds the CLI script, the TUI binary, the TUI Mac app, and the native GUI.
+Releases are automatically built and published to GitHub Releases when a new tag is pushed. The workflow runs `make test` first, then builds the CLI script, the TUI binary, the TUI Mac app, and the menu bar GUI.
 
 Builds take the version from the latest git tag (`git describe --tags`): the TUI's `--version` flag and both app bundles report it. The release workflow also stamps it into `nosleep.sh`, so the script's `version` command reports it in released assets and `dev` in a source checkout.
 
@@ -151,7 +151,7 @@ To create a new release:
    - `nosleep-cli-only.zip` — just the `nosleep.sh` script
    - `nosleep-tui-macos.zip` — the standalone TUI binary
    - `nosleep-tui-app-macos.zip` — the TUI Mac app (`NoSleep-TUI.app`)
-   - `nosleep-gui-macos.zip` — the native GUI (`NoSleep-GUI.app`)
+   - `nosleep-gui-macos.zip` — the menu bar GUI (`NoSleep-GUI.app`)
 
 ## TUI
 
@@ -224,9 +224,9 @@ The app opens Terminal.app and runs the TUI inside it. The binary is fully self-
 xattr -cr NoSleep-TUI.app
 ```
 
-## Native GUI
+## Menu bar GUI
 
-A small SwiftUI window that talks to the same `nosleep.sh` script. Use this if you want a regular Mac app instead of a terminal dashboard.
+A small SwiftUI menu bar app that talks to the same `nosleep.sh` script. It lives in the menu bar (no Dock icon), so the current sleep state is always visible at a glance: 😴 sleep allowed, ☕ awake, ❓ status unavailable, ⚠️ setup required. Click the icon for a popover with the toggle.
 
 ### Demo
 
@@ -270,8 +270,11 @@ xattr -cr NoSleep-GUI.app
 
 ### How to use
 
-1. If you see **Setup Required**, click **Set Up Now** and enter your Mac admin password. That installs the same passwordless sudoers rule as `./cli/nosleep.sh setup`.
-2. Use the **Keep awake** switch to turn sleep off and on.
-3. Click **Refresh** if you changed the setting from the CLI or TUI and want the window to catch up. Status also refreshes on its own every few seconds.
+1. Click the menu bar icon to open the popover.
+2. If you see **Setup Required**, click **Set Up Now** and enter your Mac admin password. That installs the same passwordless sudoers rule as `./cli/nosleep.sh setup`.
+3. Use the **Keep awake** switch to turn sleep off and on.
+4. Click **Refresh** if you changed the setting from the CLI or TUI and want the popover to catch up. Status also refreshes on its own every few seconds, and the menu bar icon always reflects it.
 
 The orange **Battery drain risk** note appears while your Mac is kept awake — turn the switch off when you are done.
+
+**Quit** is in the popover. If sleep is still disabled when you quit, the app asks first: **Turn off & quit** restores normal sleep and then quits, **Quit anyway** leaves the setting as it is, **Cancel** keeps the app running.
