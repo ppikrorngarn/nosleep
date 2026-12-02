@@ -14,23 +14,16 @@ final class NoSleepModel {
     var errorMessage: String = ""
     var needsSetup: Bool = false
 
-    // The always-visible menu bar label. Setup-required wins over the sleep state:
-    // a broken sudoers rule matters more than what pmset currently says.
     var menuBarIcon: String {
         needsSetup ? "⚠️" : sleepState.iconName
     }
 
-    // Whether quitting needs the awake reminder first. Mirrors the TUI's quitReminder
-    // rule: only an awake Mac warrants the interruption.
     func quitNeedsReminder() -> Bool {
         sleepState == .awake
     }
 
-    // "Turn off & quit": restore normal sleep, then quit only if that succeeded.
-    // Returns false with errorMessage set when the Mac must not be left silently awake.
     func turnOffForQuit() async -> Bool {
         await setSleepDisabled(false)
-        return sleepState == .normal && errorMessage.isEmpty
     }
 
     @ObservationIgnored private let client = SleepClient()
@@ -96,8 +89,9 @@ final class NoSleepModel {
         await setSleepDisabled(false)
     }
 
-    private func setSleepDisabled(_ disabled: Bool) async {
-        guard beginOperation(showProgress: true) else { return }
+    @discardableResult
+    private func setSleepDisabled(_ disabled: Bool) async -> Bool {
+        guard beginOperation(showProgress: true) else { return false }
         defer { endOperation() }
 
         do {
@@ -108,12 +102,13 @@ final class NoSleepModel {
         } catch SleepClient.ClientError.needsSetup {
             // The attempt itself reported that passwordless sudo is missing; show the setup panel.
             needsSetup = true
-            return
+            return false
         } catch {
             errorMessage = error.localizedDescription
             sleepState = .unknown
             // A failed toggle can mean the sudoers rule is gone; re-check so setup is offered
             needsSetup = await client.needsSetup()
+            return false
         }
 
         do {
@@ -123,6 +118,7 @@ final class NoSleepModel {
                 errorMessage = "Sleep setting applied, but reading the status back failed: \(error.localizedDescription)"
             }
         }
+        return true
     }
 
     // One command at a time: whoever passes this guard owns the flags until it ends

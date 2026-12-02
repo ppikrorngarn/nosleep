@@ -1,8 +1,5 @@
 import XCTest
 
-// The quit-reminder rule, matching the TUI's quitReminder tests: only an awake Mac
-// warrants the interruption; normal and unknown quit straight away. The model is
-// compiled into the test bundle directly, like SudoersListing, so no app host is needed.
 @MainActor
 final class QuitReminderTests: XCTestCase {
     func testAwakeNeedsReminder() {
