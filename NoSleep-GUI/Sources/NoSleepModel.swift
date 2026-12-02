@@ -14,6 +14,25 @@ final class NoSleepModel {
     var needsSetup: Bool = false
 
     @ObservationIgnored private let client = SleepClient()
+    @ObservationIgnored private var pollTask: Task<Void, Never>?
+
+    // App-lifetime polling, started once by the App scene. It must not live in a view's
+    // .task: a menu bar popover's content view goes away when the popover closes, and the
+    // status would go stale with it.
+    func startPolling() {
+        guard pollTask == nil else { return }
+        pollTask = Task { [weak self] in
+            await self?.refreshStatus(checkSetup: true)
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 5_000_000_000)
+                await self?.pollStatus()
+            }
+        }
+    }
+
+    deinit {
+        pollTask?.cancel()
+    }
 
     // User-initiated refresh, and the launch read when `checkSetup` is true. The sudoers probe
     // runs only at launch, after setup, and after a failed on/off — never on the background poll.
