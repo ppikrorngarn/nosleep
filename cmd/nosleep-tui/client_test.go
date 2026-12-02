@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -122,5 +123,45 @@ func TestSetupCommand_RunsEmbeddedScript(t *testing.T) {
 		if cmd.Args[i] != want[i] {
 			t.Errorf("arg %d: expected %q, got %q", i, want[i], cmd.Args[i])
 		}
+	}
+}
+
+// TestOnOff_NeedsSetup checks that the script's needs_setup reply (exit 3)
+// becomes ErrNeedsSetup instead of a generic failure.
+func TestOnOff_NeedsSetup(t *testing.T) {
+	c := testClient(`echo '{"ok":false,"error":"needs_setup"}'; exit 3`)
+	if err := c.On(); !errors.Is(err, ErrNeedsSetup) {
+		t.Errorf("On() = %v, want ErrNeedsSetup", err)
+	}
+	if err := c.Off(); !errors.Is(err, ErrNeedsSetup) {
+		t.Errorf("Off() = %v, want ErrNeedsSetup", err)
+	}
+}
+
+// TestNeedsSetupResponse covers the JSON contract the script uses in --json
+// mode when "sudo -n" fails: {"ok":false,"error":"needs_setup"}. Detection must
+// key off the error field, not the ok flag or the action name.
+func TestNeedsSetupResponse(t *testing.T) {
+	cases := []struct {
+		name string
+		out  string
+		want bool
+	}{
+		{"needs_setup", `{"ok":false,"error":"needs_setup"}`, true},
+		{"on success", `{"ok":true,"action":"on"}`, false},
+		{"off success", `{"ok":true,"action":"off"}`, false},
+		{"setup success", `{"ok":true,"action":"setup","user":"someone"}`, false},
+		{"failure without error field", `{"ok":false,"action":"on"}`, false},
+		{"other error", `{"ok":false,"error":"something_else"}`, false},
+		{"empty", "", false},
+		{"not json", "sudo: a password is required", false},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := needsSetupResponse(tc.out); got != tc.want {
+				t.Errorf("needsSetupResponse(%q) = %v, want %v", tc.out, got, tc.want)
+			}
+		})
 	}
 }

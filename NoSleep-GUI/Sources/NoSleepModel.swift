@@ -62,6 +62,10 @@ final class NoSleepModel {
             // Reflect the command that just succeeded, so a failed re-read cannot leave the
             // switch showing the opposite of what the system is actually doing
             sleepState = disabled ? .awake : .normal
+        } catch SleepClient.ClientError.needsSetup {
+            // The attempt itself reported that passwordless sudo is missing; show the setup panel.
+            needsSetup = true
+            return
         } catch {
             errorMessage = error.localizedDescription
             sleepState = .unknown
