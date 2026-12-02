@@ -35,41 +35,20 @@ type actionResponse struct {
 }
 
 // Client wraps the nosleep.sh script and provides Go-native methods.
+// The script is passed to bash directly, so no temp file is needed.
 type Client struct {
-	scriptPath string
+	script []byte
 }
 
-// NewClient creates a Client by extracting the embedded nosleep.sh to a temp file.
-func NewClient() (*Client, error) {
-	f, err := os.CreateTemp("", "nosleep-*.sh")
-	if err != nil {
-		return nil, fmt.Errorf("failed to create temp file for script: %w", err)
-	}
-	scriptPath := f.Name()
-
-	// We must use f.Chmod() instead of relying on WriteFile permissions
-	// because CreateTemp creates the file with 0600 permissions first.
-	if err := f.Chmod(0755); err != nil {
-		f.Close()
-		os.Remove(scriptPath)
-		return nil, fmt.Errorf("failed to make script executable: %w", err)
-	}
-
-	if err := os.WriteFile(scriptPath, cli.Script, 0755); err != nil {
-		f.Close()
-		os.Remove(scriptPath)
-		return nil, fmt.Errorf("failed to write embedded script: %w", err)
-	}
-	f.Close()
-
-	return &Client{scriptPath: scriptPath}, nil
+// NewClient creates a Client that runs the embedded nosleep.sh.
+func NewClient() *Client {
+	return &Client{script: cli.Script}
 }
 
-// Cleanup removes the temporary script file.
-func (c *Client) Cleanup() {
-	if c.scriptPath != "" {
-		os.Remove(c.scriptPath)
-	}
+// bashArgs builds the bash -c argument list: the script, then $0
+// ("nosleep"), then the script's own arguments.
+func (c *Client) bashArgs(args ...string) []string {
+	return append([]string{"-c", string(c.script), "nosleep"}, args...)
 }
 
 // Status queries the current sleep state and returns a SleepState.
@@ -138,7 +117,7 @@ func (c *Client) NeedsSetup() bool {
 // This is not run via Client.run because setup needs an interactive
 // terminal for the sudo password prompt — the TUI uses tea.ExecProcess.
 func (c *Client) SetupCommand() *exec.Cmd {
-	return exec.Command(c.scriptPath, "setup")
+	return exec.Command("/bin/bash", c.bashArgs("setup")...)
 }
 
 // run executes the nosleep.sh script with the given arguments and returns
@@ -147,7 +126,7 @@ func (c *Client) run(args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	cmd := exec.CommandContext(ctx, c.scriptPath, args...)
+	cmd := exec.CommandContext(ctx, "/bin/bash", c.bashArgs(args...)...)
 	// Run the script in its own process group and kill the whole group on
 	// timeout: killing only bash would leave sudo/pmset children holding the
 	// output pipes open, so Output() would block past the deadline.
