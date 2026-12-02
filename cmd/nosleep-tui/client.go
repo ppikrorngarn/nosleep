@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"syscall"
 	"time"
 )
 
@@ -150,6 +151,20 @@ func (c *Client) run(args ...string) (string, error) {
 	defer cancel()
 
 	cmd := exec.CommandContext(ctx, c.scriptPath, args...)
+	// Run the script in its own process group and kill the whole group on
+	// timeout: killing only bash would leave sudo/pmset children holding the
+	// output pipes open, so Output() would block past the deadline.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error {
+		err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		if err == syscall.ESRCH {
+			return os.ErrProcessDone
+		}
+		return err
+	}
+	// Backstop: if a child survives the group kill, close the pipes after
+	// 1 second so Output() still returns.
+	cmd.WaitDelay = time.Second
 	out, err := cmd.Output()
 
 	if ctx.Err() == context.DeadlineExceeded {
