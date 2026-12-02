@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ContentView: View {
     let model: NoSleepModel
+    @State private var showQuitReminder = false
 
     var body: some View {
         VStack(spacing: 16) {
@@ -70,12 +71,69 @@ struct ContentView: View {
                     .multilineTextAlignment(.center)
             }
 
-            Button("Refresh") {
-                Task { await model.refreshStatus() }
+            HStack {
+                Button("Refresh") {
+                    Task { await model.refreshStatus() }
+                }
+                .buttonStyle(.link)
+                .font(.caption)
+                .disabled(model.isBusy)
+
+                Spacer()
+
+                Button("Quit") {
+                    if model.quitNeedsReminder() {
+                        showQuitReminder = true
+                    } else {
+                        NSApplication.shared.terminate(nil)
+                    }
+                }
+                .buttonStyle(.link)
+                .font(.caption)
+                .disabled(model.isBusy)
             }
-            .buttonStyle(.link)
-            .font(.caption)
-            .disabled(model.isBusy)
+
+            // Inline, not a SwiftUI .alert: an alert attached to MenuBarExtra content is
+            // dismissed together with the popover and never shows.
+            if showQuitReminder {
+                VStack(spacing: 8) {
+                    Text("Sleep is still disabled")
+                        .font(.headline)
+                    Text("Your Mac will not sleep, even with the lid closed. Turn sleep back on before quitting?")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+
+                    Button("Turn off & quit") {
+                        Task {
+                            if await model.turnOffForQuit() {
+                                NSApplication.shared.terminate(nil)
+                            } else {
+                                showQuitReminder = false
+                            }
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(model.isBusy)
+
+                    HStack(spacing: 16) {
+                        Button("Quit anyway", role: .destructive) {
+                            NSApplication.shared.terminate(nil)
+                        }
+                        .buttonStyle(.link)
+                        .font(.caption)
+
+                        Button("Cancel") {
+                            showQuitReminder = false
+                        }
+                        .buttonStyle(.link)
+                        .font(.caption)
+                    }
+                }
+                .padding()
+                .background(Color.orange.opacity(0.1))
+                .cornerRadius(12)
+            }
         }
         .padding(24)
         .frame(width: 320)

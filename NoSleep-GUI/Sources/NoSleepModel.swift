@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 import Observation
 
 @MainActor
@@ -17,6 +18,19 @@ final class NoSleepModel {
     // a broken sudoers rule matters more than what pmset currently says.
     var menuBarIcon: String {
         needsSetup ? "⚠️" : sleepState.iconName
+    }
+
+    // Whether quitting needs the awake reminder first. Mirrors the TUI's quitReminder
+    // rule: only an awake Mac warrants the interruption.
+    func quitNeedsReminder() -> Bool {
+        sleepState == .awake
+    }
+
+    // "Turn off & quit": restore normal sleep, then quit only if that succeeded.
+    // Returns false with errorMessage set when the Mac must not be left silently awake.
+    func turnOffForQuit() async -> Bool {
+        await setSleepDisabled(false)
+        return sleepState == .normal && errorMessage.isEmpty
     }
 
     @ObservationIgnored private let client = SleepClient()
