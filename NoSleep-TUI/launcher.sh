@@ -1,4 +1,5 @@
 #!/bin/bash
+set -euo pipefail
 
 # NoSleep-TUI.app launcher
 # Opens Terminal.app and runs the bundled nosleep-tui binary
@@ -11,12 +12,15 @@ if [[ ! -f "$TUI_BINARY" ]]; then
     exit 1
 fi
 
-chmod +x "$TUI_BINARY"
-
-# Open Terminal.app and run the TUI in a new window
-osascript <<EOF
-tell application "Terminal"
-    activate
-    do script "$TUI_BINARY"
-end tell
+# Open Terminal.app and run the TUI in a new window.
+# The path stays out of the script source: osascript hands it over as an `on run argv`
+# item and `quoted form of` makes it a single safe shell word, so spaces or shell
+# metacharacters in the install path cannot break or inject into the command.
+osascript - "$TUI_BINARY" <<'EOF'
+on run argv
+    tell application "Terminal"
+        activate
+        do script quoted form of (item 1 of argv)
+    end tell
+end run
 EOF
