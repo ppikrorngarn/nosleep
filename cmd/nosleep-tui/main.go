@@ -7,8 +7,21 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 )
 
+// version is stamped at build time via -ldflags "-X main.version=...".
+var version = "dev"
+
+// versionRequested reports whether args ask for the version instead of the TUI.
+func versionRequested(args []string) bool {
+	return len(args) > 0 && (args[0] == "--version" || args[0] == "version")
+}
+
 // main is the entry point for the NoSleep terminal UI.
 func main() {
+	if versionRequested(os.Args[1:]) {
+		fmt.Printf("nosleep-tui %s\n", version)
+		return
+	}
+
 	client := NewClient()
 
 	p := tea.NewProgram(initialModel(client), tea.WithAltScreen())
