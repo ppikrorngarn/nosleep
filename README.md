@@ -167,7 +167,7 @@ make build
 
 This compiles a single, self-contained `nosleep-tui` binary at `build/nosleep-tui`. The `cli/nosleep.sh` script is embedded directly from source, so `go build ./cmd/nosleep-tui` from the repo root works too — no generate step needed.
 
-**Prerequisites:** Go 1.24+ (required by `go.mod`). Install via [go.dev/dl](https://go.dev/dl/) or `brew install go`.
+**Prerequisites:** Go 1.27+ (required by `go.mod`). Install via [go.dev/dl](https://go.dev/dl/) or `brew install go`.
 
 ### Run
 
