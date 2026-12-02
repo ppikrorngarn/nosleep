@@ -45,7 +45,6 @@ targets:
       - path: Tests
       # Compile the parser into the test bundle directly: logic tests, no app host needed.
       - path: Sources/SudoersListing.swift
-      # Same treatment for the model and its dependencies, for the quit-reminder rule tests.
       - path: Sources/NoSleepModel.swift
       - path: Sources/SleepClient.swift
       - path: Sources/SleepState.swift
