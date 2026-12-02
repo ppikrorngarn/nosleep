@@ -80,10 +80,10 @@ struct ContentView: View {
         .padding(24)
         .frame(width: 320)
         .task {
-            await model.refreshStatus()
+            await model.refreshStatus(checkSetup: true)
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 5_000_000_000)
-                await model.refreshStatus(showProgress: false)
+                await model.pollStatus()
             }
         }
     }
