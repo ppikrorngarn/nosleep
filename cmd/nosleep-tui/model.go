@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/charmbracelet/bubbles/spinner"
@@ -16,23 +17,43 @@ const (
 	PhaseWorking Phase = "working"
 )
 
-const helpText = `NoSleep prevents your Mac from sleeping by toggling the system
+// keyBinding pairs a key with what it does. The help screen and the controls
+// list are both rendered from keyBindings, so they cannot drift apart.
+type keyBinding struct {
+	key   string
+	label string
+}
+
+var keyBindings = []keyBinding{
+	{"Space", "Toggle keep-awake"},
+	{"s", "Setup passwordless mode"},
+	{"h", "Open help"},
+	{"esc", "Close help / Quit"},
+	{"r", "Refresh"},
+	{"q", "Quit"},
+}
+
+var helpText = buildHelpText()
+
+func buildHelpText() string {
+	var b strings.Builder
+	b.WriteString(`NoSleep prevents your Mac from sleeping by toggling the system
 disablesleep setting via pmset. This works with lid closed and on battery.
 
 Key Bindings
-  Space   Toggle keep-awake
-  s       Setup passwordless mode (sudoers rule)
-  h       Open help
-  esc     Close help / Quit
-  r       Refresh current sleep state
-  q       Quit the application
-
+`)
+	for _, kb := range keyBindings {
+		fmt.Fprintf(&b, "  %-8s%s\n", kb.key, kb.label)
+	}
+	b.WriteString(`
 Safety
   Your Mac can remain awake with lid closed and while not on power.
   This can increase battery drain and cause the laptop to become hot,
   especially in a bag or poorly ventilated space. Use intentionally.
 
-Note: First time users should press 's' to enable passwordless mode.`
+Note: First time users should press 's' to enable passwordless mode.`)
+	return b.String()
+}
 
 type model struct {
 	client       *Client
@@ -40,6 +61,7 @@ type model struct {
 	phase        Phase
 	showHelp     bool
 	errorMessage string
+	errorSeq     int
 	statusFailed bool
 	spinner      spinner.Model
 	width        int
@@ -52,7 +74,7 @@ type (
 	workDoneMsg   struct{}
 	setupDoneMsg  struct{ err error }
 	errorMsg      struct{ message string }
-	clearErrorMsg struct{}
+	clearErrorMsg struct{ seq int }
 )
 
 // Model initialization
@@ -94,10 +116,10 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				switch m.sleepState {
 				case StateNormal:
 					m.phase = PhaseWorking
-					return m, tea.Batch(toggleSleep(m.client, "on"), m.spinner.Tick)
+					return m, tea.Batch(toggleSleep(m.client, true), m.spinner.Tick)
 				case StateAwake:
 					m.phase = PhaseWorking
-					return m, tea.Batch(toggleSleep(m.client, "off"), m.spinner.Tick)
+					return m, tea.Batch(toggleSleep(m.client, false), m.spinner.Tick)
 				default:
 					// For unknown state or other cases, we can't toggle
 					return m, nil
@@ -150,7 +172,10 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.handleError(msg.message)
 
 	case clearErrorMsg:
-		m.errorMessage = ""
+		// Ignore timers from superseded errors so they cannot clear a newer message early.
+		if msg.seq == m.errorSeq {
+			m.errorMessage = ""
+		}
 		return m, nil
 
 	case spinner.TickMsg:
@@ -175,7 +200,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m model) handleError(message string) (tea.Model, tea.Cmd) {
 	m.errorMessage = message
 	m.statusFailed = true
+	m.errorSeq++
+	seq := m.errorSeq
 	return m, tea.Tick(5*time.Second, func(_ time.Time) tea.Msg {
-		return clearErrorMsg{}
+		return clearErrorMsg{seq: seq}
 	})
 }

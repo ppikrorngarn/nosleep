@@ -252,3 +252,23 @@ func TestCheckStatus_NoDoubleWrap(t *testing.T) {
 		t.Errorf("got %q, want %q", em.message, want)
 	}
 }
+
+// TestSetDisabled_SendsCorrectCommand checks that SetDisabled runs "on" when
+// disabling sleep and "off" when re-enabling it.
+func TestSetDisabled_SendsCorrectCommand(t *testing.T) {
+	c := testClient(`[ "$1 $2" = "on --json" ] || [ "$1 $2" = "off --json" ] || exit 9; printf '{"ok":true,"action":"%s"}' "$1"; echo "$1" > "$NOSLEEP_TEST_ARGS"`)
+	argsFile := filepath.Join(t.TempDir(), "args")
+	t.Setenv("NOSLEEP_TEST_ARGS", argsFile)
+	for _, tc := range []struct {
+		disabled bool
+		want     string
+	}{{true, "on"}, {false, "off"}} {
+		if err := c.SetDisabled(tc.disabled); err != nil {
+			t.Fatalf("SetDisabled(%v): %v", tc.disabled, err)
+		}
+		got, _ := os.ReadFile(argsFile)
+		if strings.TrimSpace(string(got)) != tc.want {
+			t.Errorf("SetDisabled(%v) ran %q, want %q", tc.disabled, strings.TrimSpace(string(got)), tc.want)
+		}
+	}
+}

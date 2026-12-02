@@ -1,6 +1,6 @@
 import Foundation
 
-enum SleepState: String, CaseIterable, Codable {
+enum SleepState: String, Codable {
     case normal = "normal"
     case awake  = "awake"
     case unknown = "unknown"
@@ -34,7 +34,6 @@ struct StatusResponse: Codable {
     let ok: Bool
     // Absent in the failure object, which only carries ok and error.
     let state: String?
-    let disablesleep: Int?
     let error: String?
 
     var parsedState: SleepState {
@@ -44,7 +43,5 @@ struct StatusResponse: Codable {
 
 struct ActionResponse: Codable {
     let ok: Bool
-    let action: String?
-    let user: String?
     let error: String?
 }

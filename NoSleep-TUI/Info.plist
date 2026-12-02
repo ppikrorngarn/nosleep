@@ -26,7 +26,5 @@
     <string>12.0</string>
     <key>NSHighResolutionCapable</key>
     <true/>
-    <key>LSUIElement</key>
-    <false/>
 </dict>
 </plist>

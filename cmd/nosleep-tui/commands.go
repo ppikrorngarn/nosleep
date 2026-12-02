@@ -21,17 +21,10 @@ func checkStatus(client *Client) tea.Cmd {
 	}
 }
 
-// toggleSleep executes either 'on' or 'off' command via the client
-func toggleSleep(client *Client, action string) tea.Cmd {
+// toggleSleep disables sleep (disabled=true) or re-enables it via the client
+func toggleSleep(client *Client, disabled bool) tea.Cmd {
 	return func() tea.Msg {
-		var err error
-
-		switch action {
-		case "on":
-			err = client.On()
-		case "off":
-			err = client.Off()
-		}
+		err := client.SetDisabled(disabled)
 
 		// The script uses "sudo -n" in JSON mode, so a missing sudoers rule is
 		// reported by the attempt itself rather than prompting for a password.

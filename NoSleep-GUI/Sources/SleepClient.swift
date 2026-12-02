@@ -115,23 +115,14 @@ final class SleepClient {
         return resp.parsedState
     }
 
-    func turnOn() async throws {
-        let data = try await runScript(args: ["on", "--json"])
+    func setDisabled(_ disabled: Bool) async throws {
+        let data = try await runScript(args: [disabled ? "on" : "off", "--json"])
         guard let resp = try? JSONDecoder().decode(ActionResponse.self, from: data) else {
             throw ClientError.invalidOutput
         }
         if !resp.ok {
-            throw ClientError.scriptFailure("Failed to disable sleep: \(resp.error ?? "unknown error")")
-        }
-    }
-
-    func turnOff() async throws {
-        let data = try await runScript(args: ["off", "--json"])
-        guard let resp = try? JSONDecoder().decode(ActionResponse.self, from: data) else {
-            throw ClientError.invalidOutput
-        }
-        if !resp.ok {
-            throw ClientError.scriptFailure("Failed to enable sleep: \(resp.error ?? "unknown error")")
+            let verb = disabled ? "disable" : "enable"
+            throw ClientError.scriptFailure("Failed to \(verb) sleep: \(resp.error ?? "unknown error")")
         }
     }
 

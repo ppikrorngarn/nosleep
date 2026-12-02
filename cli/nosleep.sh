@@ -233,36 +233,47 @@ main() {
   local script_name
   script_name="$(basename "$0")"
 
-  # Extract command (first non-flag argument)
-  local command="help"
-  local arg
+  # One pass over the arguments: at most one command plus --json. The first
+  # unknown argument or second command is reported instead of being ignored.
+  local command="" json_output=false bad="" arg
   for arg in "$@"; do
-    if [[ "$arg" != "--" && "$arg" != --* ]]; then
-      command="$arg"
-      break
-    fi
+    case "$arg" in
+      --json)
+        json_output=true
+        ;;
+      on|off|status|setup|unsetup|version|help|-h|--help)
+        if [[ -z "$command" ]]; then
+          command="$arg"
+        elif [[ -z "$bad" ]]; then
+          bad="$arg"
+        fi
+        ;;
+      *)
+        [[ -n "$bad" ]] || bad="$arg"
+        ;;
+    esac
   done
 
-  local json_output=false
-  if use_json "$@"; then
-    json_output=true
+  if [[ -n "$bad" ]]; then
+    if $json_output; then
+      json_error "invalid argument '${bad}'"
+    fi
+    echo "Error: invalid argument '${bad}'." >&2
+    usage >&2
+    exit 1
   fi
 
-  case "$command" in
-    on)
-      if $json_output; then
-        json_set_disablesleep 1 on
-      else
-        echo "Disabling sleep..."
-        /usr/bin/sudo /usr/bin/pmset -a disablesleep 1
+  case "${command:-help}" in
+    on|off)
+      local value=0 message="Enabling sleep..."
+      if [[ "$command" == "on" ]]; then
+        value=1 message="Disabling sleep..."
       fi
-      ;;
-    off)
       if $json_output; then
-        json_set_disablesleep 0 off
+        json_set_disablesleep "$value" "$command"
       else
-        echo "Enabling sleep..."
-        /usr/bin/sudo /usr/bin/pmset -a disablesleep 0
+        echo "$message"
+        /usr/bin/sudo /usr/bin/pmset -a disablesleep "$value"
       fi
       ;;
     status)
@@ -322,14 +333,6 @@ main() {
       ;;
     help|-h|--help)
       usage
-      ;;
-    *)
-      if $json_output; then
-        json_error "invalid argument '${command}'"
-      fi
-      echo "Error: invalid argument '${command}'." >&2
-      usage >&2
-      exit 1
       ;;
   esac
 }
