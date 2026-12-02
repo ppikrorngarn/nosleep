@@ -20,14 +20,6 @@ func checkStatus(client *Client) tea.Cmd {
 	}
 }
 
-// getHelp emits a dummy status message to trigger the UI to show the help screen
-func getHelp() tea.Cmd {
-	return func() tea.Msg {
-		// Help doesn't need script output — just toggle the UI state
-		return statusMsg{state: StateUnknown}
-	}
-}
-
 // toggleSleep executes either 'on' or 'off' command via the client
 func toggleSleep(client *Client, action string) tea.Cmd {
 	return func() tea.Msg {

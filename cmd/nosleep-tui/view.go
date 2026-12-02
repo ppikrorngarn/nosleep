@@ -32,7 +32,7 @@ func (m model) View() string {
 	if m.showHelp {
 		// Help view
 		s.WriteString("\n")
-		s.WriteString(m.helpContent)
+		s.WriteString(helpText)
 		s.WriteString("\n\n")
 		s.WriteString(textSubtle.Render("  Press esc to close help"))
 	} else {
