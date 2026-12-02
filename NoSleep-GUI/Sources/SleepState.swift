@@ -8,7 +8,7 @@ enum SleepState: String, CaseIterable, Codable {
     var displayName: String {
         switch self {
         case .awake:   return "AWAKE"
-        case .normal:  return "SLEEPING"
+        case .normal:  return "SLEEP ALLOWED"
         case .unknown: return "UNKNOWN"
         }
     }
@@ -25,7 +25,7 @@ enum SleepState: String, CaseIterable, Codable {
         switch self {
         case .awake:   return "Your Mac will not sleep"
         case .normal:  return "Your Mac can sleep normally"
-        case .unknown: return "Checking status..."
+        case .unknown: return "Status unavailable, click Refresh"
         }
     }
 }

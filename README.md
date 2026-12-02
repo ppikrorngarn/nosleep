@@ -179,7 +179,7 @@ make run
 
 | Key     | Action                        |
 |---------|-------------------------------|
-| Space   | Toggle sleep on/off           |
+| Space   | Toggle keep-awake             |
 | s       | Setup passwordless mode       |
 | h       | Open help                     |
 | esc     | Close help / Quit             |
