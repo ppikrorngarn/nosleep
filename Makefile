@@ -15,16 +15,14 @@ GUI_BUNDLE = build/NoSleep-GUI.app
 all: build
 
 build:
-	@echo "==> Generating and building nosleep-tui..."
+	@echo "==> Building nosleep-tui..."
 	@mkdir -p build
-	@cd cmd/nosleep-tui && go generate ./...
-	@cd cmd/nosleep-tui && go build -o "$(CURDIR)/$(TUI_BIN)"
+	@go build -o "$(TUI_BIN)" ./cmd/nosleep-tui
 	@echo "==> Build complete: $(TUI_BIN)"
 
 clean:
 	@echo "==> Cleaning up..."
 	@rm -f cmd/nosleep-tui/nosleep-tui
-	@rm -f cmd/nosleep-tui/nosleep.sh
 	@rm -rf build/
 	@rm -rf $(GUI_DERIVED)
 	@rm -rf $(GUI_DIR)/NoSleepGUI.xcodeproj

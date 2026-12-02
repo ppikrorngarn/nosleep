@@ -2,18 +2,15 @@ package main
 
 import (
 	"context"
-	_ "embed"
 	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
 	"syscall"
 	"time"
-)
 
-//go:generate cp ../../cli/nosleep.sh ./nosleep.sh
-//go:embed nosleep.sh
-var nosleepScript []byte
+	"nosleep/cli"
+)
 
 // SleepState represents the current sleep state.
 type SleepState string
@@ -58,7 +55,7 @@ func NewClient() (*Client, error) {
 		return nil, fmt.Errorf("failed to make script executable: %w", err)
 	}
 
-	if err := os.WriteFile(scriptPath, nosleepScript, 0755); err != nil {
+	if err := os.WriteFile(scriptPath, cli.Script, 0755); err != nil {
 		f.Close()
 		os.Remove(scriptPath)
 		return nil, fmt.Errorf("failed to write embedded script: %w", err)
