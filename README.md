@@ -76,6 +76,7 @@ This script uses `pmset` to change the system `disablesleep` setting directly. I
 - `on` and `off` use `sudo`, so they may prompt for an administrator password; with `--json` they use `sudo -n` and report `needs_setup` instead of prompting
 - running the script with no arguments shows the usage message
 - `-a` applies the setting to all power profiles
+- set `NOSLEEP_SOURCE_ONLY=1` to load the script's functions without running a command (used by the tests and when embedding the script)
 
 ## Optional Install
 
@@ -100,17 +101,25 @@ The easiest way:
 
 This creates a sudoers drop-in file for the current user. You'll enter your password once during setup — after that, `on` and `off` work without prompting. In the native GUI, the same step is **Set Up Now**.
 
-You can also do it manually for a single user or an entire group:
+`setup` validates the rule with `visudo` before installing it as `root:wheel` with mode `0440`, and it keeps any rule another account already added instead of overwriting the file.
+
+You can also do it manually for a single user or an entire group. Write the rule to a temp file, check it with `visudo -cf`, then install it with the right owner and mode:
 
 ```bash
 # Allow all admin-group users to run pmset without password
-echo "%admin ALL=(ALL) NOPASSWD: /usr/bin/pmset -a disablesleep 0, /usr/bin/pmset -a disablesleep 1" | sudo tee /etc/sudoers.d/nosleep
+tmp="$(mktemp)"
+echo "%admin ALL=(ALL) NOPASSWD: /usr/bin/pmset -a disablesleep 0, /usr/bin/pmset -a disablesleep 1" > "$tmp"
+sudo visudo -cf "$tmp" && sudo install -m 0440 -o root -g wheel "$tmp" /etc/sudoers.d/nosleep
+rm -f "$tmp"
 ```
 
-Or limit it to a single user:
+Or limit it to a single user (this replaces the whole file):
 
 ```bash
-echo "$USER ALL=(ALL) NOPASSWD: /usr/bin/pmset -a disablesleep 0, /usr/bin/pmset -a disablesleep 1" | sudo tee /etc/sudoers.d/nosleep
+tmp="$(mktemp)"
+echo "$USER ALL=(ALL) NOPASSWD: /usr/bin/pmset -a disablesleep 0, /usr/bin/pmset -a disablesleep 1" > "$tmp"
+sudo visudo -cf "$tmp" && sudo install -m 0440 -o root -g wheel "$tmp" /etc/sudoers.d/nosleep
+rm -f "$tmp"
 ```
 
 This creates a drop-in file under `/etc/sudoers.d/`, which is safer than editing `/etc/sudoers` directly. The `status` command does not use `sudo`, so it is unaffected.
